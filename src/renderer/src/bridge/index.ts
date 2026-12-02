@@ -81,7 +81,7 @@ const bootstrap = window.__APP_BOOTSTRAP__ ?? {
   platform: 'unknown',
   arch: 'unknown',
   initialTheme: 'system' as AppTheme,
-  appVersion: '2.11.6'
+  appVersion: '3.0.0'
 }
 
 /** 调用 Tauri 命令；字符串错误统一转 Error，便于 composable 捕获 */

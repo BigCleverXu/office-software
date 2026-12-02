@@ -1,6 +1,6 @@
 [package]
 name = "reminder-app"
-version = "2.11.6"
+version = "3.0.0"
 description = "桌面端效率工具（Rust + Tauri 2）"
 authors = ["BigCleverXu"]
 edition = "2021"
