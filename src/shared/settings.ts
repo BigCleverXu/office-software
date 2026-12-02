@@ -84,7 +84,10 @@ export const SETTINGS_CHANNELS = {
   update: 'settings:update',
   changed: 'settings:changed',
   openDataDir: 'settings:open-data-dir',
-  exportBackup: 'settings:export-backup'
+  exportBackup: 'settings:export-backup',
+  importBackup: 'settings:import-backup',
+  transferProgress: 'settings:transfer-progress',
+  restartApp: 'settings:restart-app'
 } as const
 
 /** 设置页需要的完整状态 */
@@ -113,6 +116,65 @@ export interface ExportBackupResult {
   error?: string
 }
 
+/** 导入冲突策略：合并 / 覆盖 */
+export type ImportConflictStrategy = 'merge' | 'replace'
+
+/** 默认导入冲突策略 */
+export const DEFAULT_IMPORT_STRATEGY: ImportConflictStrategy = 'merge'
+
+/** 规范化导入冲突策略：仅接受 'replace'，其余回退 'merge' */
+export function normalizeImportStrategy(value: unknown): ImportConflictStrategy {
+  return value === 'replace' ? 'replace' : DEFAULT_IMPORT_STRATEGY
+}
+
+/** 数据库传输操作类型 */
+export type DatabaseTransferOperation = 'export' | 'import'
+
+/** 数据库传输阶段 */
+export type DatabaseTransferStage =
+  | 'preparing'
+  | 'validating'
+  | 'backing-up'
+  | 'transferring'
+  | 'importing'
+  | 'finalizing'
+  | 'completed'
+  | 'failed'
+
+/** 数据库导入/导出进度 */
+export interface DatabaseTransferProgress {
+  operation: DatabaseTransferOperation
+  stage: DatabaseTransferStage
+  percent: number
+  message: string
+}
+
+/** 导入数据库备份的请求参数 */
+export interface ImportBackupRequest {
+  strategy: ImportConflictStrategy
+}
+
+/** 单表导入结果 */
+export interface ImportTableReport {
+  table: string
+  imported: number
+  skipped: number
+}
+
+/** 导入数据库备份的结果 */
+export interface ImportBackupResult {
+  canceled: boolean
+  filePath?: string
+  backupPath?: string
+  strategy?: ImportConflictStrategy
+  imported: number
+  skipped: number
+  tables: ImportTableReport[]
+  ignoredTables: string[]
+  needsRestart: boolean
+  error?: string
+}
+
 /** preload 暴露给渲染层的设置 API */
 export interface SettingsApi {
   /** 启动首帧使用的主题，避免闪烁 */
@@ -121,5 +183,10 @@ export interface SettingsApi {
   update(patch: Partial<AppSettings>): Promise<SettingsViewState>
   openDataDir(): Promise<OpenDataDirResult>
   exportBackup(): Promise<ExportBackupResult>
+  importBackup(request: ImportBackupRequest): Promise<ImportBackupResult>
   onChanged(callback: (state: SettingsViewState) => void): () => void
+  onTransferProgress(
+    callback: (progress: DatabaseTransferProgress) => void
+  ): () => void
+  restartApp(): Promise<void>
 }

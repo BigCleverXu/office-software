@@ -3,7 +3,10 @@ import type { ComputedRef, Ref } from 'vue'
 import type {
   AppSettings,
   AppTheme,
+  DatabaseTransferProgress,
   ExportBackupResult,
+  ImportBackupRequest,
+  ImportBackupResult,
   OpenDataDirResult,
   SettingsViewState
 } from '@shared/settings'
@@ -73,6 +76,14 @@ interface UseSettings {
   openDataDir: () => Promise<OpenDataDirResult>
   /** 导出数据库备份 */
   exportBackup: () => Promise<ExportBackupResult>
+  /** 导入数据库备份 */
+  importBackup: (request: ImportBackupRequest) => Promise<ImportBackupResult>
+  /** 订阅数据库导入/导出进度 */
+  onTransferProgress: (
+    callback: (progress: DatabaseTransferProgress) => void
+  ) => () => void
+  /** 重启应用 */
+  restartApp: () => Promise<void>
 }
 
 /**
@@ -108,6 +119,16 @@ export function useSettings(): UseSettings {
   const exportBackup = (): Promise<ExportBackupResult> =>
     window.api.settings.exportBackup()
 
+  const importBackup = (
+    request: ImportBackupRequest
+  ): Promise<ImportBackupResult> => window.api.settings.importBackup(request)
+
+  const onTransferProgress = (
+    callback: (progress: DatabaseTransferProgress) => void
+  ): (() => void) => window.api.settings.onTransferProgress(callback)
+
+  const restartApp = (): Promise<void> => window.api.settings.restartApp()
+
   void load()
 
   return {
@@ -121,7 +142,10 @@ export function useSettings(): UseSettings {
     error,
     update,
     openDataDir,
-    exportBackup
+    exportBackup,
+    importBackup,
+    onTransferProgress,
+    restartApp
   }
 }
 

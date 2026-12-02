@@ -9,7 +9,6 @@ export type AppModuleId =
   | 'gold'
   | 'weather'
   | 'news'
-  | 'video'
   | 'notes'
   | 'files'
   | 'devices'
@@ -25,7 +24,6 @@ export const APP_MODULE_IDS: readonly AppModuleId[] = [
   'gold',
   'weather',
   'news',
-  'video',
   'notes',
   'files',
   'devices',

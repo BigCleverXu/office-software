@@ -1,13 +1,11 @@
 node_modules
 dist
-out
-.pnpm-store
-node-compile-cache
+src-tauri/target
+src-tauri/gen
 .DS_Store
-.eslintcache
 *.log*
+*.tsbuildinfo
 .trae/
-
-# ASR 内置二进制与模型（由 scripts/fetch-asr-assets.mjs 获取，不入库）
+.screenshots/
 resources/whisper/
 resources/ffmpeg/

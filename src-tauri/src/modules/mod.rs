@@ -1,0 +1,14 @@
+pub mod alarms;
+pub mod backup;
+pub mod calendar;
+pub mod devices;
+pub mod files;
+pub mod gold;
+pub mod market;
+pub mod news;
+pub mod notes;
+pub mod settings;
+pub mod sites;
+pub mod update;
+pub mod water;
+pub mod weather;

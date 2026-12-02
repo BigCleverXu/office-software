@@ -1,12 +1,14 @@
-# reminder-app
+# reminder-app（Rust + Tauri 2）
 
-桌面端效率工具，把「定时提醒、日历、喝水、行情、积存金、天气、热点新闻、短视频、便签、文件搜索、设备调节、网站快捷打开、单机小游戏」收进一个常驻托盘的小窗口。
+桌面端效率工具：把「定时提醒、日历、喝水、行情、积存金、天气、热点新闻、便签、文件搜索、设备调节、网站快捷打开、单机小游戏」收进一个常驻托盘的小窗口。
 
-## 项目概述
+本项目是 `/Users/jackxu/Desktop/code/vue/office-software`（Electron 39 + Vue 3，v2.11.6）的 Rust 复刻版：
 
-应用采用 Electron + Vue 3 + TypeScript 构建，主进程负责数据持久化、系统通知、行情 / 金价 / 天气 / 热点调度、节假日缓存与版本检查，渲染层只做展示与交互。
+- **后端全部由 Rust 实现**（Tauri 2），负责 SQLite、调度器、HTTP 取数、文件扫描、系统通知、托盘、更新与设备控制。
+- **前端复用原 Vue 3 渲染层**（组件、composables、Tailwind/shadcn 样式、小游戏），通过 `src/renderer/src/bridge` 将原 `window.api` 映射到 Tauri 命令与事件，视觉与交互保持一致。
+- **直接复用原 SQLite 数据库**（schema v13），首次启动优先读取 Electron 旧 userData 下的 `office-software.db`，原有提醒、便签、自选股、喝水记录等数据无需迁移。
 
-### 功能模块
+## 功能模块
 
 | 模块 | 说明 |
 | --- | --- |
@@ -17,155 +19,128 @@
 | 积存金 | 参考上金所 Au99.99 与伦敦金金价，记录持有克数与成本，实时查看今日 / 累计盈亏 |
 | 天气 | 实时天气、24 小时温度与降水曲线、7 天预报，常用城市快速切换 |
 | 热点 | 聚合 22 个平台的热点新闻，可自选订阅哪些平台 |
-| 短视频 | 解析抖音 / 快手 / 小红书 / 哔哩哔哩分享链接，下载视频与图文（动图保存为 MP4、优先无水印），本地提取口播文本 |
 | 便签 | 本地记录、分类管理、批量整理、置顶与检索 |
 | 搜索 | 本地文件与文件夹索引与即时搜索，按类型筛选，图片 / 音视频 / 文本可直接预览 |
-| 设备 | 扫描已连接的蓝牙 / 2.4G 无线 / USB 外设，按电量分级提示；统一调节系统音量、各输出设备音量与鼠标指针速度 |
+| 设备 | 扫描已连接的蓝牙 / 2.4G 无线 / USB 外设，按电量分级提示；统一调节系统音量与鼠标指针速度 |
 | 网站 | 常用网站快捷打开，一个站点可同时指定多个浏览器 / 角色并一次全部打开；支持编组批量启动 |
-| 游戏 | 纯单机小游戏，休闲放松；当前提供像素风「恐龙快跑」与「管道鸟」 |
-| 设置 | 侧边栏底部入口：分类管理开机自启、主题、模块显示、短视频引擎、数据目录与备份、检查更新 |
+| 游戏 | 纯单机小游戏：像素风「恐龙快跑」与「管道鸟」 |
+| 设置 | 分类管理开机自启、主题、模块显示、数据目录与备份、检查更新 |
 
-其他能力：
-
-- 系统托盘常驻，关闭窗口默认隐藏到托盘
-- 开机自启可选，主题支持浅色 / 深色 / 跟随系统
-- 短视频口播提取使用内置的 whisper 与 ffmpeg（Windows 与 macOS 随安装包分发），无需另装依赖
-- 自动检查更新：启动 10 秒后首检、之后每 4 小时一次；发现新版本全局弹窗提醒，同一版本在一次运行内只提醒一次，窗口隐藏时延迟到下次显示再弹出
-- 页面状态记忆：重新打开应用会回到上次停留的模块
-- 喝水记录可一键同步为应用内日历事件，在月历与日期详情中查看每日饮水次数与明细
-- 行情价格提醒：可为任意自选股设置「高于等于 / 低于等于 / 进入价格区间」提醒，命中后弹出系统通知并自动停用该条提醒，点击通知直达行情页；自选股表格的操作列固定在右侧，横向滚动也能随时操作
-- 侧边栏模块可在「设置 → 模块」中按需显示或隐藏，隐藏只影响展示，不删除任何数据
-- 数据库可一键导出 `.db` 备份，便于迁移或留存
-
-### 技术栈
+## 技术栈
 
 | 类别 | 选型 |
 | --- | --- |
-| 运行时 | Electron 39 |
-| 界面 | Vue 3 + TypeScript + Tailwind CSS 4 + shadcn-vue（reka-ui） |
-| 图标 | lucide-vue-next |
-| 工具库 | VueUse、lunar-typescript（农历 / 节气） |
-| 构建 | electron-vite 5 + electron-builder |
-| 测试 | Vitest |
-| 存储 | SQLite（Node 内置 `node:sqlite`） |
+| 应用框架 | Tauri 2（Rust 后端 + 系统 WebView） |
+| 后端 | Rust stable、tokio、reqwest、rusqlite（bundled）、serde、chrono / chrono-tz、encoding_rs、walkdir、rayon、tracing |
+| 前端 | Vue 3.5 + TypeScript + Tailwind CSS 4 + shadcn-vue（reka-ui） + lucide-vue-next + VueUse + lunar-typescript + dayjs |
+| 构建 | Vite 7 + @tauri-apps/cli 2 |
+| 测试 | Vitest（前端纯函数/composables）+ cargo test（Rust） |
+| 存储 | SQLite，schema v13，复用 `office-software.db` |
 
-### 目录结构
+## 目录结构
 
 ```text
-src/
-├─ main/       # 主进程：窗口、托盘、数据库、行情 / 天气 / 热点 / 节假日取数、更新检查
-├─ preload/    # 预加载脚本：向渲染层暴露受限 API
-├─ renderer/   # 渲染层：Vue 组件、composables、样式
-└─ shared/     # 主进程与渲染层共用的类型、常量与纯函数
+office-software/
+├─ src/
+│  ├─ renderer/                 # 复用的 Vue 渲染层与 Tauri 桥接
+│  └─ shared/                   # 主进程 / 渲染层共享类型与纯函数（TS）
+├─ src-tauri/
+│  ├─ src/
+│  │  ├─ db.rs                  # schema v13、迁移、旧 JSON 导入、数据库路径
+│  │  ├─ models.rs              # 共享 DTO 与规范化函数
+│  │  ├─ state.rs               # AppState、提醒调度器
+│  │  ├─ modules/               # alarms/calendar/water/market/gold/weather/news/notes/files/sites/devices/update/settings
+│  │  └─ lib.rs                 # Tauri 启动、窗口、托盘、协议、命令注册
+│  ├─ capabilities/             # Tauri 权限
+│  ├─ icons/                    # 应用与托盘图标
+│  └─ Cargo.toml
+├─ tests/                       # Vitest（shared/renderer/games）
+├─ docs/                        # 功能映射、部署与一致性测试报告
+├─ package.json
+├─ vite.config.ts
+└─ README.md
 ```
 
-## 注意事项
+## 环境要求
 
-- **关闭窗口不会退出应用**。点击关闭按钮只是隐藏到托盘，提醒调度与行情刷新仍会继续运行；需要彻底退出请使用托盘菜单中的「退出」。
-- **提醒依赖系统通知权限**。首次使用时若系统未授权通知，到点提醒将不可见，请在系统设置中允许本应用发送通知；应用需保持运行（可最小化到托盘）。
-- **数据保存在本地**。数据库文件为 `office-software.db`，位于 Electron 的 `userData` 目录（例如 Windows 的 `%APPDATA%/reminder-app`、macOS 的 `~/Library/Application Support/reminder-app`）。提醒、便签、倒计日、自选股与持仓、积存金持仓、喝水记录与日历事件、常用城市、热点订阅与偏好设置都在其中；卸载或手动清理该目录会导致数据丢失，可在设置页导出备份。
-- **行情数据仅供参考**。A 股与美股行情均来自腾讯公开接口，可能存在延迟、停牌或无数据的情况，完整条款见下方「免责声明」。
-- **价格提醒依赖应用运行与交易时段**。提醒只在对应市场处于交易时段、且本轮行情成功刷新后判定；休市、暂停刷新或行情缺失时不会触发，也不会用缓存旧价误报。命中一次后该条提醒会自动停用，需要时可重新启用。
-- **积存金不是银行报价**。银行积存金没有公开接口，本模块以上金所 Au99.99（沪金 99）作为参考基准，并附伦敦金与离岸人民币换算；银行实际买入 / 卖出价会有点差与手续费差异，盈亏计算仅按你填写的克数与成本估算。
-- **短视频解析依赖平台公开页面**。抖音、快手、小红书对签名与风控较敏感，解析成功率会随平台策略变化；图集仅在平台提供无水印地址时才能拿到无水印图片，否则会在界面提示「仅提供带水印版本」。
-- **天气、热点与节假日依赖第三方公开接口**。天气数据来自 Open-Meteo，城市联想来自国内行政区划接口，热点新闻来自 `orz-ai/hot_news` 项目，节假日安排来自 `timor.tech`；任一接口不可用时对应模块只会提示加载失败或降级展示，不影响其他功能。
-- **安装包未做代码签名**。构建产物由 CI 生成，macOS / Windows 首次运行时可能提示「未知开发者」，需要手动允许后运行。
-- **检查更新需要联网**。无法访问 `api.github.com` 时，后台自动检查会静默失败，不会打扰使用；可在设置页手动重试查看具体原因。
-- **开发环境版本**。CI 使用 Node.js 22 与 pnpm 10，本地请保持一致，避免 `node:sqlite` 等内置能力不可用。
-- **设备模块不依赖原生组件**。完全使用系统内置能力（Windows 为 PowerShell + CoreAudio，macOS 为 system_profiler / osascript / defaults），不额外打包任何原生依赖；设备电量取决于外设是否上报，未上报时只展示连接信息。
-- **设备模块的平台差异**。macOS 上仅支持系统主音量与静音，单设备音量只读；指针速度修改后部分系统需重新登录才生效。Linux 暂不支持该模块。
+- Node.js ≥ 22、pnpm 10
+- Rust stable（`rustup` 安装）与 Cargo
+- macOS：Xcode Command Line Tools（`xcode-select --install`）
+- Windows：WebView2 Runtime（Windows 10/11 通常已内置）
+- Linux：WebKitGTK 等 Tauri 运行依赖
 
-## 速率限制
-
-### GitHub Releases API（检查更新）
-
-- 检查更新调用 `GET https://api.github.com/repos/BigCleverXu/office-software/releases/latest`，请求未携带任何凭据。
-- GitHub 对未认证请求的限制为**每个出口 IP 每小时 60 次**，限制按 IP 统计，与设备数量无关。
-- 应用默认在启动 10 秒后首检，之后每 4 小时检查一次，每天约 6 次；设置页的手动检查与自动检查使用同一接口，会额外消耗额度。
-- 正常使用远低于上限；若同一网络下多台设备频繁手动检查，或出口 IP 被其他程序大量占用，可能触发限制。此时接口返回 `429`，界面提示「请求过于频繁，请稍后再试」，后台自动检查则静默跳过本次。
-- 所有请求超时为 5 秒，失败会归因为网络不可用、超时、限流、发行版信息不可读或未知错误。
-
-### 腾讯行情接口（行情刷新）
-
-- 行情请求地址为 `https://qt.gtimg.cn/q=...`，多只标的会拼接为**一次批量请求**，不会按股票逐只请求。
-- A 股交易时段（周一至周五 09:30–11:30、13:00–15:00）每 **3 秒**刷新一次，开盘前 1 分钟开始预热；美股交易时段（美东周一至周五 09:30–16:00）每 **5 秒**刷新一次；休市、午休与非交易日不请求。
-- 连续失败 3 次后进入退避，刷新间隔降为 **30 秒**，恢复成功后回到正常间隔；单次请求超时 5 秒。
-- 行情页支持「暂停刷新」，暂停期间不发起任何请求；托盘提示文本每 10 秒更新一次，但不额外请求行情接口。
-- 请勿修改刷新频率或绕过批量请求逻辑，过度请求可能被数据源限流或封禁 IP。
-
-### 新浪金价接口（积存金）
-
-- 金价请求地址为 `https://hq.sinajs.cn/list=gds_AU9999,hf_XAU,fx_susdcnh`，沪金 99、伦敦金与离岸人民币汇率**一次批量获取**，不逐品种请求；请求需携带站内 Referer，单次超时 5 秒。
-- 进入应用后按 **10 秒**固定节奏刷新，不区分交易时段；连续失败 3 次后进入退避，间隔降为 **30 秒**，恢复成功后回到 10 秒。
-- 行情与金价都是只读展示，不做任何交易或下单动作。
-
-### Open-Meteo 与城市联想（天气）
-
-- 天气请求地址为 `https://api.open-meteo.com/v1/forecast`，一次取回当前天气、逐时与 7 天预报，无需 API Key；单次请求超时为 10 秒。
-- 城市联想仅在输入关键词时请求国内行政区划接口，输入已做防抖；选中城市后按经纬度取天气，不再重复搜索。
-- 天气每 **10 分钟**自动刷新一次；切换城市与手动刷新会立即发起请求，快速连续切换只会保留最后一次结果。
-- 最多可固定 **12** 个常用城市，城市列表保存在本地，不产生额外请求。
-
-### 热点新闻接口
-
-- 新闻来自 `orz-ai/hot_news` 项目的公开接口，按所选平台**批量**获取，不会逐条请求。
-- 仅在进入热点模块、手动刷新或变更订阅平台时请求，页面停留期间不做轮询。
-- 默认订阅百度热搜、微博热搜、知乎热榜与 36 氪，可在平台选择中增减，订阅结果保存在本地。
-
-### 节假日接口（日历）
-
-- 节假日安排来自 `https://timor.tech/api/holiday/year/{year}`，按年整年获取并写入本地 `holiday_cache` 表。
-- 缓存有效期为 **7 天**，命中缓存不重复请求；日历展示跨年补位日期时最多额外加载相邻两个年份。
-- 接口不可用时日历仅显示周末与农历信息，并在顶部提示当年节假日数据暂不可用。
-
-## 免责声明
-
-- 本软件按「现状」提供，不附带任何明示或默示的担保，包括但不限于适销性、特定用途适用性与非侵权担保。
-- 行情数据来自第三方公开接口，仅作信息展示，可能存在延迟、缺失、错误或中断；不构成任何投资建议或要约，据此作出的任何决策及后果由使用者自行承担。
-- 金价数据来自新浪财经公开行情，仅作参考；银行积存金的实际成交价、点差、手续费与计息规则以各银行公告为准，本软件不参与任何资金往来或交易。
-- 天气、热点与节假日信息同样来自第三方公开接口，可能存在延迟、缺失或错误，仅作参考，不构成任何决策依据。
-- 提醒功能依赖系统通知权限、应用运行状态与系统调度，可能因系统限制、休眠、勿扰模式等原因延迟或漏发；请勿将本软件作为医疗、安全等高风险场景下的唯一提醒手段。
-- 所有数据存储于用户本地，因卸载、清理、磁盘故障或误操作导致的数据丢失，作者不承担赔偿责任。
-- 在适用法律允许的最大范围内，作者及贡献者不对使用或无法使用本软件所产生的任何直接、间接、偶然或后果性损失承担责任。
-- 第三方接口、商标与内容的权利归其各自所有者，本软件与其无隶属或背书关系。
-
-## 开发与构建
-
-### 环境要求
-
-- Node.js 22
-- pnpm 10
-
-### 安装与开发
+## 安装与开发
 
 ```bash
 pnpm install
+pnpm tauri dev
+```
+
+仅启动前端（浏览器调试，Tauri API 不可用）：
+
+```bash
 pnpm dev
 ```
 
-### 检查与测试
+## 检查与测试
 
 ```bash
-pnpm run lint
-pnpm run typecheck
-pnpm run test
+pnpm typecheck
+pnpm test
+cd src-tauri && cargo test
+cd src-tauri && cargo clippy
 ```
 
-### 打包
+## 打包
 
 ```bash
-# Windows
-pnpm run build:win
-
-# macOS
-pnpm run build:mac
-
-# Linux
-pnpm run build:linux
+pnpm tauri build
 ```
 
-推送 `v*` 标签会触发 GitHub Actions 构建三端安装包并发布 Release；版本号以 `package.json` 为准。发布说明放在 `.github/release-notes/<标签名>.md`，Release 发布后由工作流自动写入，未提供时保留默认说明。
+打包前会自动清理 `dist`、旧安装包（`src-tauri/target/release/bundle`）并重编应用 crate，确保前端资源不会使用旧缓存。
 
-## Recommended IDE Setup
+产物位于 `src-tauri/target/release/bundle/`（macOS 为 `.app` / `.dmg`，Windows 为 `.msi` / `.exe`，Linux 为 `.deb` / `.AppImage`）。
 
-- [VSCode](https://code.visualstudio.com/) + [ESLint](https://marketplace.visualstudio.com/items?itemName=dbaeumer.vscode-eslint) + [Prettier](https://marketplace.visualstudio.com/items?itemName=esbenp.prettier-vscode) + [Volar](https://marketplace.visualstudio.com/items?itemName=Vue.volar)
+## 数据位置
+
+- 优先复用 Electron 旧数据库：
+  - macOS：`~/Library/Application Support/reminder-app/office-software.db`
+  - Windows：`%APPDATA%/reminder-app/office-software.db`
+  - Linux：`~/.config/reminder-app/office-software.db`
+- 若不存在旧库，则使用 Tauri 应用数据目录：`~/Library/Application Support/com.bigcleverxu.reminder/office-software.db`（macOS）。
+- 设置页可打开数据目录、导出 `.db` 备份（使用 `VACUUM INTO` 生成一致性快照）。
+
+## 实现说明
+
+- 窗口、侧边栏、12 个模块与全部弹窗复用原 Vue 组件；桥接层安装完成后才动态加载页面，避免 composable 顶层访问 `window.api`。
+- Rust 命令统一返回 camelCase JSON，与 `src/shared/*` 中的 TypeScript 类型逐字段对齐；事件沿用原 IPC 通道名（如 `alarms:changed`、`market:state-changed`）。
+- 文件预览通过自定义 `app-file` 协议提供，仅允许访问已配置搜索目录内的文件，支持 Range 请求。
+- 提醒调度每 15 秒检查一次；A 股交易时段 3 秒、美股 5 秒刷新，连续失败 3 次退避 30 秒；金价 10 秒刷新；天气 10 分钟刷新。
+- 关闭窗口仅隐藏到托盘，提醒 / 行情 / 金价调度继续运行；托盘菜单可显示主窗口、进入行情或退出。
+
+## 第三方接口与限流
+
+与 Electron 版一致：
+
+- 行情：`https://qt.gtimg.cn/q=...`（腾讯公开接口，批量请求）
+- 金价：`https://hq.sinajs.cn/list=gds_AU9999,hf_XAU,fx_susdcnh`（新浪财经公开行情）
+- 天气：Open-Meteo；城市联想：`api.songzixian.com`
+- 热点：`news.orz.ai`（orz-ai/hot_news）
+- 节假日：`timor.tech`
+- 更新：GitHub Releases API
+
+## 已知差异与限制
+
+实现与验证过程中确认的差异，详见 [功能一致性测试报告](docs/PARITY-TEST-REPORT.md)：
+
+- 设备模块 macOS 功能完整；Windows 为 PowerShell 基础枚举，逐设备音量等能力尚未完全对齐；Linux 提示不支持（与原版一致）。
+- 系统通知点击后唤起窗口依赖系统行为；价格提醒通知点击直达行情页的定向跳转在部分平台可能仅激活应用。
+- Windows 使用无边框窗口 + 自绘最小化 / 最大化 / 关闭控件，macOS / Linux 保留原生标题栏；Windows 实机回归尚未执行。
+- 天气城市联想接口在测试时证书过期，已有城市天气加载不受影响；热点接口在测试时返回 502，均为第三方服务状态。
+
+## 免责声明
+
+- 本软件按「现状」提供，不附带任何明示或默示的担保。
+- 行情、金价、天气、热点与节假日数据来自第三方公开接口，仅作信息展示，可能存在延迟、缺失或错误，不构成任何投资建议。
+- 提醒依赖系统通知权限与应用运行状态，请勿用于医疗、安全等高风险场景。
+- 所有数据存储于本地；因卸载、清理、磁盘故障或误操作导致的数据丢失，作者不承担赔偿责任。

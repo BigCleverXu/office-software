@@ -1,13 +1,27 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from 'vue'
-import { Download, DownloadCloud, FolderOpen, Loader2 } from 'lucide-vue-next'
+import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
+import {
+  Download,
+  DownloadCloud,
+  FolderOpen,
+  Loader2,
+  RotateCcw,
+  Upload
+} from 'lucide-vue-next'
 import type { AppModuleId } from '@shared/navigation'
-import type { AppSettings, AppTheme } from '@shared/settings'
-import { DEFAULT_APP_SETTINGS } from '@shared/settings'
+import type {
+  AppSettings,
+  AppTheme,
+  DatabaseTransferProgress,
+  ImportBackupResult,
+  ImportConflictStrategy,
+  ImportTableReport
+} from '@shared/settings'
+import { DEFAULT_APP_SETTINGS, DEFAULT_IMPORT_STRATEGY } from '@shared/settings'
 import SettingsRow from '@/components/SettingsRow.vue'
-import VideoEngineForm from '@/components/VideoEngineForm.vue'
 import { MODULES } from '@/lib/modules'
 import { Button } from '@/components/ui/button'
+import { Progress } from '@/components/ui/progress'
 import {
   Card,
   CardContent,
@@ -23,9 +37,9 @@ import {
   SelectValue
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
+import { confirm } from '@/composables/useConfirm'
 import { useSettings } from '@/composables/useSettings'
 import { useUpdateCheck } from '@/composables/useUpdateCheck'
-import { useVideo } from '@/composables/useVideo'
 
 const {
   settings,
@@ -37,34 +51,16 @@ const {
   error,
   update,
   openDataDir,
-  exportBackup
+  exportBackup,
+  importBackup,
+  onTransferProgress,
+  restartApp
 } = useSettings()
 
 const { checking, check } = useUpdateCheck()
 
-const { loadEngine, engineSettings } = useVideo()
-
-/** 口播引擎表单实例，读取配置后刷新草稿 */
-const engineForm = ref<{ reset: () => void } | null>(null)
-
-/** 进入设置页时读取数据库中的最新引擎配置，再刷新表单草稿 */
-onMounted(async () => {
-  await loadEngine()
-  engineForm.value?.reset()
-})
-
-// 设置数据加载完成后表单才挂载，此时用已读取的引擎配置刷新草稿；
-// 保存成功后引擎配置变化也会同步回表单，保证两处入口展示一致。
-watch(
-  [engineForm, engineSettings],
-  () => {
-    engineForm.value?.reset()
-  },
-  { flush: 'post' }
-)
-
 /** 设置分类标识 */
-type SettingsTab = 'general' | 'modules' | 'video' | 'data' | 'about'
+type SettingsTab = 'general' | 'modules' | 'data' | 'about'
 
 interface SettingsTabItem {
   id: SettingsTab
@@ -74,7 +70,6 @@ interface SettingsTabItem {
 const SETTINGS_TABS: SettingsTabItem[] = [
   { id: 'general', label: '通用' },
   { id: 'modules', label: '模块' },
-  { id: 'video', label: '短视频' },
   { id: 'data', label: '数据' },
   { id: 'about', label: '关于' }
 ]
@@ -199,6 +194,41 @@ const exporting = ref(false)
 const exportError = ref('')
 const exportPath = ref('')
 
+/** 当前正在进行的数据库传输操作，null 表示空闲 */
+const transferOperation = ref<'export' | 'import' | null>(null)
+const transferProgress = ref<DatabaseTransferProgress | null>(null)
+const importStrategy = ref<ImportConflictStrategy>(DEFAULT_IMPORT_STRATEGY)
+const importing = ref(false)
+const importError = ref('')
+const importResult = ref<ImportBackupResult | null>(null)
+let unsubscribeTransfer: (() => void) | null = null
+
+/** 是否有导出/导入进行中，用于互斥禁用按钮 */
+const transferActive = computed(() => transferOperation.value !== null)
+
+/** 需要展示的表级导入明细 */
+const importTableRows = computed<ImportTableReport[]>(() =>
+  (importResult.value?.tables ?? []).filter(
+    (row) => row.imported > 0 || row.skipped > 0
+  )
+)
+
+onMounted(() => {
+  unsubscribeTransfer = onTransferProgress((progress) => {
+    if (
+      transferOperation.value &&
+      progress.operation === transferOperation.value
+    ) {
+      transferProgress.value = progress
+    }
+  })
+})
+
+onUnmounted(() => {
+  unsubscribeTransfer?.()
+  unsubscribeTransfer = null
+})
+
 const handleOpenDataDir = async (): Promise<void> => {
   dirError.value = ''
   openingDir.value = true
@@ -218,6 +248,8 @@ const handleOpenDataDir = async (): Promise<void> => {
 const handleExportBackup = async (): Promise<void> => {
   exportError.value = ''
   exportPath.value = ''
+  transferProgress.value = null
+  transferOperation.value = 'export'
   exporting.value = true
   try {
     const result = await exportBackup()
@@ -231,6 +263,55 @@ const handleExportBackup = async (): Promise<void> => {
     exportError.value = '导出备份失败，请重试'
   } finally {
     exporting.value = false
+    transferOperation.value = null
+  }
+}
+
+/** 切换导入策略 */
+const handleImportStrategy = (value: unknown): void => {
+  if (value !== 'merge' && value !== 'replace') return
+  importStrategy.value = value
+}
+
+/** 导入备份：覆盖模式需二次确认，取消不提示 */
+const handleImportBackup = async (): Promise<void> => {
+  if (importStrategy.value === 'replace') {
+    const ok = await confirm({
+      title: '覆盖导入数据库',
+      description:
+        '将清空当前业务数据并导入所选备份。导入前会自动备份当前数据库，完成后需要重启应用。',
+      confirmText: '覆盖导入',
+      destructive: true
+    })
+    if (!ok) return
+  }
+
+  importError.value = ''
+  importResult.value = null
+  importing.value = true
+  transferOperation.value = 'import'
+  transferProgress.value = null
+  try {
+    const result = await importBackup({ strategy: importStrategy.value })
+    if (result.canceled) return
+    if (result.error) {
+      importError.value = result.error
+      return
+    }
+    importResult.value = result
+  } catch {
+    importError.value = '导入失败，请重试'
+  } finally {
+    importing.value = false
+    transferOperation.value = null
+  }
+}
+
+const handleRestartApp = async (): Promise<void> => {
+  try {
+    await restartApp()
+  } catch {
+    importError.value = '重启失败，请手动重启应用'
   }
 }
 
@@ -414,26 +495,6 @@ const handleCheckUpdate = (): void => {
           </section>
 
           <section
-            v-show="activeTab === 'video'"
-            id="settings-panel-video"
-            role="tabpanel"
-            aria-labelledby="settings-tab-video"
-            class="stagger-list flex flex-col gap-5"
-          >
-            <Card class="shadow-soft">
-              <CardHeader>
-                <CardTitle>短视频</CardTitle>
-                <CardDescription>
-                  口播引擎与下载目录，识别过程完全离线
-                </CardDescription>
-              </CardHeader>
-              <CardContent class="flex flex-col">
-                <VideoEngineForm ref="engineForm" />
-              </CardContent>
-            </Card>
-          </section>
-
-          <section
             v-show="activeTab === 'data'"
             id="settings-panel-data"
             role="tabpanel"
@@ -480,7 +541,7 @@ const handleCheckUpdate = (): void => {
                   <Button
                     variant="outline"
                     size="sm"
-                    :disabled="exporting"
+                    :disabled="transferActive"
                     @click="handleExportBackup"
                   >
                     <Loader2 v-if="exporting" class="animate-spin" />
@@ -489,12 +550,123 @@ const handleCheckUpdate = (): void => {
                   </Button>
                 </SettingsRow>
 
+                <div
+                  v-if="transferProgress && transferOperation"
+                  class="flex flex-col gap-1.5 pt-3"
+                  role="status"
+                >
+                  <Progress :model-value="transferProgress.percent" />
+                  <p class="text-muted-foreground text-xs">
+                    {{ transferProgress.message }}（{{
+                      transferProgress.percent
+                    }}%）
+                  </p>
+                </div>
+
                 <p
                   v-if="exportPath"
                   class="text-muted-foreground select-text pt-3 font-mono text-xs break-all"
                 >
                   已保存到 {{ exportPath }}
                 </p>
+
+                <SettingsRow
+                  title="导入备份"
+                  description="从 .db 备份恢复数据，导入前会自动备份当前数据库"
+                  :error="importError"
+                >
+                  <div
+                    class="flex flex-col items-end gap-2 sm:flex-row sm:items-center"
+                  >
+                    <Select
+                      :model-value="importStrategy"
+                      :disabled="transferActive || importing"
+                      @update:model-value="handleImportStrategy"
+                    >
+                      <SelectTrigger class="w-40" aria-label="导入方式">
+                        <SelectValue placeholder="选择导入方式" />
+                      </SelectTrigger>
+                      <SelectContent>
+                        <SelectItem value="merge">
+                          合并导入（保留现有）
+                        </SelectItem>
+                        <SelectItem value="replace">
+                          覆盖导入（清空现有）
+                        </SelectItem>
+                      </SelectContent>
+                    </Select>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      :disabled="transferActive || importing"
+                      @click="handleImportBackup"
+                    >
+                      <Loader2 v-if="importing" class="animate-spin" />
+                      <Upload v-else />
+                      {{ importing ? '导入中…' : '导入备份' }}
+                    </Button>
+                  </div>
+                </SettingsRow>
+
+                <div
+                  v-if="
+                    importResult &&
+                    !importResult.canceled &&
+                    !importResult.error
+                  "
+                  class="border-border/60 mt-3 flex flex-col gap-2 rounded-lg border px-3 py-3"
+                >
+                  <p class="text-sm font-medium">导入完成</p>
+                  <p class="text-muted-foreground text-xs">
+                    共导入 {{ importResult.imported }} 条，跳过
+                    {{ importResult.skipped }} 条冲突
+                  </p>
+                  <p
+                    v-if="importResult.backupPath"
+                    class="text-muted-foreground select-text font-mono text-xs break-all"
+                  >
+                    导入前已自动备份到 {{ importResult.backupPath }}
+                  </p>
+                  <p
+                    v-if="importResult.ignoredTables.length"
+                    class="text-muted-foreground text-xs break-all"
+                  >
+                    已跳过可重建索引表：{{
+                      importResult.ignoredTables.join('、')
+                    }}
+                  </p>
+                  <details v-if="importTableRows.length">
+                    <summary
+                      class="text-muted-foreground cursor-pointer text-xs"
+                    >
+                      表级明细
+                    </summary>
+                    <div class="mt-1.5 flex flex-col gap-0.5">
+                      <p
+                        v-for="row in importTableRows"
+                        :key="row.table"
+                        class="text-muted-foreground text-xs break-all"
+                      >
+                        {{ row.table }}：导入 {{ row.imported }}，跳过
+                        {{ row.skipped }}
+                      </p>
+                    </div>
+                  </details>
+                  <div
+                    v-if="importResult.needsRestart"
+                    class="flex flex-wrap items-center justify-between gap-2 pt-1"
+                  >
+                    <p class="text-muted-foreground text-xs">重启应用后生效</p>
+                    <Button
+                      variant="outline"
+                      size="sm"
+                      @click="handleRestartApp"
+                    >
+                      <RotateCcw />
+                      重启应用
+                    </Button>
+                  </div>
+                </div>
               </CardContent>
             </Card>
           </section>

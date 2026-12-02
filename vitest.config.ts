@@ -13,6 +13,8 @@ export default defineConfig({
   },
   test: {
     include: ['tests/**/*.test.ts'],
+    // Electron 主进程实现已由 Rust 后端替代，对应测试改为 cargo test 覆盖
+    exclude: ['tests/main/**', 'tests/scripts/**', 'node_modules/**'],
     env: {
       TZ: 'Asia/Shanghai'
     }

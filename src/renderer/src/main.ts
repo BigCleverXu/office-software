@@ -1,10 +1,8 @@
 import './assets/main.css'
 
-import { createApp } from 'vue'
-import App from './App.vue'
-import { applyTheme } from './composables/useSettings'
+import { installBridge } from './bridge'
 
-// 挂载前先应用主题，避免深色启动时首帧出现浅色闪烁
-applyTheme(window.api.settings.initialTheme)
-
-createApp(App).mount('#app')
+// 先安装 Tauri 桥接，再动态加载页面；ES 静态导入会先于函数执行，
+// 因此不能用静态 import App.vue。
+installBridge()
+void import('./bootstrap')

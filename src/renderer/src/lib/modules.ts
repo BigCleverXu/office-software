@@ -5,7 +5,6 @@ import {
   AlarmClock,
   CalendarDays,
   CloudSun,
-  Clapperboard,
   Coins,
   FolderSearch,
   Gamepad2,
@@ -27,7 +26,6 @@ import MarketPanel from '@/components/MarketPanel.vue'
 import NewsPanel from '@/components/NewsPanel.vue'
 import NotesPanel from '@/components/NotesPanel.vue'
 import QuickSitePanel from '@/components/QuickSitePanel.vue'
-import VideoPanel from '@/components/VideoPanel.vue'
 import WaterPanel from '@/components/WaterPanel.vue'
 import WeatherPanel from '@/components/WeatherPanel.vue'
 
@@ -95,13 +93,6 @@ export const MODULES: ModuleMeta[] = [
     description: '实时热点新闻，按平台聚合展示',
     icon: Newspaper,
     component: NewsPanel
-  },
-  {
-    id: 'video',
-    label: '短视频',
-    description: '解析下载视频与图文，本地提取口播文本',
-    icon: Clapperboard,
-    component: VideoPanel
   },
   {
     id: 'notes',

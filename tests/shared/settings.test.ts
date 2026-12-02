@@ -2,8 +2,12 @@ import { describe, expect, it } from 'vitest'
 import { APP_MODULE_IDS } from '../../src/shared/navigation'
 import {
   DEFAULT_APP_SETTINGS,
+  DEFAULT_IMPORT_STRATEGY,
+  SETTINGS_CHANNELS,
   normalizeAppSettings,
-  normalizeVisibleModules
+  normalizeImportStrategy,
+  normalizeVisibleModules,
+  type ImportBackupResult
 } from '../../src/shared/settings'
 
 describe('DEFAULT_APP_SETTINGS.visibleModules', () => {
@@ -71,5 +75,64 @@ describe('normalizeAppSettings.visibleModules', () => {
     expect(normalized.visibleModules).not.toBe(
       DEFAULT_APP_SETTINGS.visibleModules
     )
+  })
+})
+
+describe('normalizeImportStrategy', () => {
+  it('默认值为 merge', () => {
+    expect(DEFAULT_IMPORT_STRATEGY).toBe('merge')
+  })
+
+  it('接受 replace 与 merge', () => {
+    expect(normalizeImportStrategy('replace')).toBe('replace')
+    expect(normalizeImportStrategy('merge')).toBe('merge')
+  })
+
+  it('非法值全部回退为 merge', () => {
+    expect(normalizeImportStrategy(null)).toBe('merge')
+    expect(normalizeImportStrategy(undefined)).toBe('merge')
+    expect(normalizeImportStrategy(42)).toBe('merge')
+    expect(normalizeImportStrategy('overwrite')).toBe('merge')
+    expect(normalizeImportStrategy({})).toBe('merge')
+  })
+
+  it('ImportBackupResult 保持 camelCase 契约', () => {
+    const result: ImportBackupResult = {
+      canceled: false,
+      filePath: '/tmp/source.db',
+      backupPath: '/tmp/backup.db',
+      strategy: 'merge',
+      imported: 3,
+      skipped: 1,
+      tables: [{ table: 'notes', imported: 3, skipped: 1 }],
+      ignoredTables: ['file_index'],
+      needsRestart: true,
+      error: undefined
+    }
+
+    expect(result.filePath).toBe('/tmp/source.db')
+    expect(result.backupPath).toBe('/tmp/backup.db')
+    expect(result.strategy).toBe('merge')
+    expect(result.imported).toBe(3)
+    expect(result.skipped).toBe(1)
+    expect(result.tables).toEqual([{ table: 'notes', imported: 3, skipped: 1 }])
+    expect(result.ignoredTables).toEqual(['file_index'])
+    expect(result.needsRestart).toBe(true)
+  })
+})
+
+describe('数据库导入导出 IPC 契约', () => {
+  it('通道名保持稳定', () => {
+    expect(SETTINGS_CHANNELS.exportBackup).toBe('settings:export-backup')
+    expect(SETTINGS_CHANNELS.importBackup).toBe('settings:import-backup')
+    expect(SETTINGS_CHANNELS.transferProgress).toBe(
+      'settings:transfer-progress'
+    )
+    expect(SETTINGS_CHANNELS.restartApp).toBe('settings:restart-app')
+  })
+
+  it('normalizeImportStrategy 区分大小写', () => {
+    expect(normalizeImportStrategy('REPLACE')).toBe('merge')
+    expect(normalizeImportStrategy('Replace')).toBe('merge')
   })
 })

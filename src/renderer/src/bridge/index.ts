@@ -1,0 +1,328 @@
+// Tauri 桥接层：以原 Electron preload 的 window.api 形态暴露同一套接口。
+// 所有方法映射到 src-tauri 中的同名命令；事件沿用原 IPC 通道名。
+import { invoke } from '@tauri-apps/api/core'
+import { listen, type UnlistenFn } from '@tauri-apps/api/event'
+import type { AlarmApi, AlarmDraft } from '@shared/types'
+import type {
+  MarketApi,
+  MarketPosition,
+  MarketRegion,
+  MarketState,
+  PriceAlertDraft
+} from '@shared/market'
+import type { AppModuleId } from '@shared/navigation'
+import type { GoldApi, GoldState } from '@shared/gold'
+import type { WaterApi, WaterState, WaterSyncResult } from '@shared/water'
+import type {
+  OpenDownloadedResult,
+  ReleaseAsset,
+  UpdateApi,
+  UpdateCheckResult,
+  UpdateDownloadProgress,
+  UpdateDownloadResult,
+  UpdateDownloadSnapshot
+} from '@shared/update'
+import type { NoteApi, NoteDraft } from '@shared/notes'
+import type {
+  CalendarApi,
+  CalendarEvent,
+  Countdown,
+  CountdownDraft,
+  HolidayYear
+} from '@shared/calendar'
+import type { NewsApi, NewsPlatformId, NewsState } from '@shared/news'
+import type {
+  AppSettings,
+  AppTheme,
+  DatabaseTransferProgress,
+  ExportBackupResult,
+  ImportBackupRequest,
+  ImportBackupResult,
+  OpenDataDirResult,
+  SettingsApi,
+  SettingsViewState
+} from '@shared/settings'
+import type {
+  WeatherApi,
+  WeatherCity,
+  WeatherSearchResult,
+  WeatherViewState
+} from '@shared/weather'
+import type {
+  FileActionResult,
+  FilePreviewResult,
+  FileRootsResult,
+  FileScanProgress,
+  FileSearchApi,
+  FileSearchQuery,
+  FileSearchResult,
+  FileSearchState
+} from '@shared/files'
+import type {
+  BrowserScanResult,
+  OpenQuickSiteGroupResult,
+  OpenQuickSiteResult,
+  QuickSite,
+  QuickSiteApi,
+  QuickSiteDraft,
+  QuickSiteGroup,
+  QuickSiteGroupDraft,
+  QuickSiteGroupSaveResult,
+  QuickSiteSaveResult
+} from '@shared/quick-sites'
+import type {
+  DeviceActionResult,
+  DeviceApi,
+  DeviceState
+} from '@shared/devices'
+
+/** 启动引导数据（由 Rust initialization_script 注入） */
+const bootstrap = window.__APP_BOOTSTRAP__ ?? {
+  platform: 'unknown',
+  arch: 'unknown',
+  initialTheme: 'system' as AppTheme,
+  appVersion: '2.11.6'
+}
+
+/** 调用 Tauri 命令；字符串错误统一转 Error，便于 composable 捕获 */
+async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+  try {
+    return await invoke<T>(command, args)
+  } catch (error) {
+    if (error instanceof Error) {
+      throw error
+    }
+    throw new Error(typeof error === 'string' ? error : JSON.stringify(error))
+  }
+}
+
+/**
+ * 订阅事件并返回同步取消函数。
+ * listen 本身是异步的，若在完成前就取消，会在完成后立即解绑。
+ */
+function subscribe<T>(event: string, callback: (payload: T) => void): () => void {
+  let unlisten: UnlistenFn | null = null
+  let disposed = false
+  void listen<T>(event, (payload) => {
+    callback(payload.payload)
+  })
+    .then((fn) => {
+      unlisten = fn
+      if (disposed) {
+        fn()
+      }
+    })
+    .catch((error) => {
+      console.error(`[bridge] 订阅 ${event} 失败`, error)
+    })
+  return () => {
+    disposed = true
+    unlisten?.()
+    unlisten = null
+  }
+}
+
+const alarms: AlarmApi = {
+  list: () => call('alarms_list'),
+  create: (draft: AlarmDraft) => call('alarms_create', { draft }),
+  update: (id: string, draft: AlarmDraft) => call('alarms_update', { id, draft }),
+  remove: (id: string) => call('alarms_delete', { id }),
+  toggle: (id: string, enabled: boolean) =>
+    call('alarms_toggle', { id, enabled }),
+  onChanged: (callback) => subscribe('alarms:changed', callback)
+}
+
+const market: MarketApi = {
+  getState: (): Promise<MarketState> => call('market_get_state'),
+  addWatch: (code: string, position?: MarketPosition) =>
+    call('market_add_watch', { code, position }),
+  updatePosition: (symbol: string, position: MarketPosition) =>
+    call('market_update_position', { symbol, position }),
+  removeWatch: (symbol: string) => call('market_remove_watch', { symbol }),
+  addAlert: (draft: PriceAlertDraft) => call('market_add_alert', { draft }),
+  removeAlert: (id: string) => call('market_remove_alert', { id }),
+  setAlertEnabled: (id: string, enabled: boolean) =>
+    call('market_set_alert_enabled', { id, enabled }),
+  refreshNow: () => call('market_refresh_now'),
+  setPaused: (paused: boolean) => call('market_set_paused', { paused }),
+  setLastPage: (page: AppModuleId) => call('market_set_last_page', { page }),
+  setRegion: (region: MarketRegion) => call('market_set_region', { region }),
+  onStateChanged: (callback) => subscribe('market:state-changed', callback),
+  onNavigate: (callback) => subscribe('market:navigate', callback)
+}
+
+const gold: GoldApi = {
+  getState: () => call<GoldState>('gold_get_state'),
+  updateHolding: (holding) => call('gold_update_holding', { holding }),
+  refreshNow: () => call('gold_refresh_now'),
+  onStateChanged: (callback) => subscribe('gold:state-changed', callback)
+}
+
+const water: WaterApi = {
+  getState: () => call<WaterState>('water_get_state'),
+  addCup: () => call<WaterState>('water_add_cup'),
+  setCupMl: (cupMl: number) => call<WaterState | null>('water_set_cup', { cupMl }),
+  removeLast: () => call<WaterState>('water_remove_last'),
+  syncCalendar: () => call<WaterSyncResult>('water_sync_calendar')
+}
+
+const update: UpdateApi = {
+  platform: bootstrap.platform,
+  arch: bootstrap.arch,
+  check: () => call<UpdateCheckResult>('update_check'),
+  onAvailable: (callback) => subscribe('update:available', callback),
+  download: (asset: ReleaseAsset) =>
+    call<UpdateDownloadResult>('update_download', { asset }),
+  getDownloadState: () =>
+    call<UpdateDownloadSnapshot>('update_download_state'),
+  onDownloadProgress: (callback) =>
+    subscribe<UpdateDownloadProgress>('update:download-progress', callback),
+  cancelDownload: () => call('update_cancel_download'),
+  openDownloaded: (filePath: string) =>
+    call<OpenDownloadedResult>('update_open_downloaded', { filePath }),
+  showInFolder: (filePath: string) =>
+    call('update_show_in_folder', { filePath })
+}
+
+const notes: NoteApi = {
+  list: () => call('notes_list'),
+  create: (draft: NoteDraft) => call('notes_create', { draft }),
+  update: (id: string, draft: NoteDraft) => call('notes_update', { id, draft }),
+  remove: (id: string) => call('notes_delete', { id }),
+  setCategory: (ids: string[], category: string) =>
+    call('notes_set_category', { ids, category }),
+  renameCategory: (from: string, to: string) =>
+    call('notes_rename_category', { from, to }),
+  removeCategory: (name: string) => call('notes_remove_category', { name }),
+  onChanged: (callback) => subscribe('notes:changed', callback)
+}
+
+const calendar: CalendarApi = {
+  listCountdowns: () => call<Countdown[]>('calendar_list_countdowns'),
+  createCountdown: (draft: CountdownDraft) =>
+    call<Countdown>('calendar_create_countdown', { draft }),
+  updateCountdown: (id: string, draft: CountdownDraft) =>
+    call<Countdown | null>('calendar_update_countdown', { id, draft }),
+  removeCountdown: (id: string) =>
+    call('calendar_remove_countdown', { id }),
+  getHolidays: (year: number) =>
+    call<HolidayYear>('calendar_get_holidays', { year }),
+  onCountdownsChanged: (callback) =>
+    subscribe('calendar:countdowns:changed', callback),
+  onHolidaysChanged: (callback) =>
+    subscribe('calendar:holidays:changed', callback),
+  listEvents: (from: string, to: string) =>
+    call<CalendarEvent[]>('calendar_list_events', { from, to }),
+  onEventsChanged: (callback) => subscribe('calendar:events:changed', callback)
+}
+
+const news: NewsApi = {
+  get: () => call<NewsState>('news_get'),
+  setPlatforms: (platforms: NewsPlatformId[]) =>
+    call<NewsState>('news_set_platforms', { platforms }),
+  onChanged: (callback) => subscribe('news:changed', callback)
+}
+
+const weather: WeatherApi = {
+  getState: () => call<WeatherViewState>('weather_get_state'),
+  search: (keyword: string) =>
+    call<WeatherSearchResult>('weather_search', { keyword }),
+  selectCity: (cityId: string) =>
+    call<WeatherViewState>('weather_select_city', { cityId }),
+  addCity: (city: WeatherCity) =>
+    call<WeatherViewState>('weather_add_city', { city }),
+  removeCity: (cityId: string) =>
+    call<WeatherViewState>('weather_remove_city', { cityId }),
+  refresh: () => call<WeatherViewState>('weather_refresh'),
+  onStateChanged: (callback) => subscribe('weather:state-changed', callback)
+}
+
+const settings: SettingsApi = {
+  initialTheme: bootstrap.initialTheme,
+  get: () => call<SettingsViewState>('settings_get'),
+  update: (patch: Partial<AppSettings>) =>
+    call<SettingsViewState>('settings_update', { patch }),
+  openDataDir: () => call<OpenDataDirResult>('settings_open_data_dir'),
+  exportBackup: () => call<ExportBackupResult>('settings_export_backup'),
+  importBackup: (request: ImportBackupRequest) =>
+    call<ImportBackupResult>('settings_import_backup', { request }),
+  onChanged: (callback) => subscribe('settings:changed', callback),
+  onTransferProgress: (callback) =>
+    subscribe<DatabaseTransferProgress>('settings:transfer-progress', callback),
+  restartApp: () => call('settings_restart_app')
+}
+
+const files: FileSearchApi = {
+  getState: () => call<FileSearchState>('files_get_state'),
+  search: (query: FileSearchQuery) =>
+    call<FileSearchResult>('files_search', { query }),
+  addRoots: () => call<FileRootsResult>('files_add_roots'),
+  removeRoot: (root: string) =>
+    call<FileSearchState>('files_remove_root', { root }),
+  rescan: () => call<FileSearchState>('files_rescan'),
+  preview: (path: string) =>
+    call<FilePreviewResult>('files_preview', { path }),
+  open: (path: string) => call<FileActionResult>('files_open', { path }),
+  reveal: (path: string) => call<FileActionResult>('files_reveal', { path }),
+  onStateChanged: (callback) => subscribe('files:state-changed', callback),
+  onScanProgress: (callback) =>
+    subscribe<FileScanProgress>('files:scan-progress', callback)
+}
+
+const quickSites: QuickSiteApi = {
+  list: () => call<QuickSite[]>('quick_sites_list'),
+  create: (draft: QuickSiteDraft) =>
+    call<QuickSiteSaveResult>('quick_sites_create', { draft }),
+  update: (id: string, draft: QuickSiteDraft) =>
+    call<QuickSiteSaveResult>('quick_sites_update', { id, draft }),
+  remove: (id: string) => call('quick_sites_delete', { id }),
+  open: (id: string) =>
+    call<OpenQuickSiteResult>('quick_sites_open', { id }),
+  listBrowsers: () => call<BrowserScanResult>('quick_sites_list_browsers'),
+  onChanged: (callback) => subscribe('quick-sites:changed', callback),
+  listGroups: () => call<QuickSiteGroup[]>('quick_site_groups_list'),
+  createGroup: (draft: QuickSiteGroupDraft) =>
+    call<QuickSiteGroupSaveResult>('quick_site_groups_create', { draft }),
+  updateGroup: (id: string, draft: QuickSiteGroupDraft) =>
+    call<QuickSiteGroupSaveResult>('quick_site_groups_update', { id, draft }),
+  removeGroup: (id: string) =>
+    call('quick_site_groups_delete', { id }),
+  openGroup: (id: string) =>
+    call<OpenQuickSiteGroupResult>('quick_site_groups_open', { id }),
+  onGroupsChanged: (callback) =>
+    subscribe('quick-site-groups:changed', callback)
+}
+
+const devices: DeviceApi = {
+  getState: () => call<DeviceState>('devices_get_state'),
+  refresh: () => call<DeviceState>('devices_refresh'),
+  setMasterVolume: (volume: number) =>
+    call<DeviceActionResult>('devices_set_master_volume', { volume }),
+  setOutputVolume: (id: string, volume: number) =>
+    call<DeviceActionResult>('devices_set_output_volume', { id, volume }),
+  setMuted: (muted: boolean) =>
+    call<DeviceActionResult>('devices_set_muted', { muted }),
+  setPointerSpeed: (speed: number) =>
+    call<DeviceActionResult>('devices_set_pointer_speed', { speed }),
+  reset: () => call<DeviceActionResult>('devices_reset'),
+  onStateChanged: (callback) => subscribe('devices:state-changed', callback)
+}
+
+/** 安装 window.api；重复调用保持幂等 */
+export function installBridge(): void {
+  window.api = {
+    alarms,
+    market,
+    gold,
+    water,
+    update,
+    notes,
+    calendar,
+    settings,
+    news,
+    weather,
+    files,
+    quickSites,
+    devices
+  }
+}

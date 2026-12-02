@@ -10,6 +10,7 @@ import AppSidebar from '@/components/AppSidebar.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
 import SettingsPanel from '@/components/SettingsPanel.vue'
 import UpdateCheckDialog from '@/components/UpdateCheckDialog.vue'
+import WindowControls from '@/components/WindowControls.vue'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { applyTheme, useSettings } from '@/composables/useSettings'
 import { useUpdateCheck } from '@/composables/useUpdateCheck'
@@ -157,8 +158,9 @@ onUnmounted(() => {
 
       <div class="flex min-w-0 flex-1 flex-col">
         <header
+          data-tauri-drag-region
           class="border-border/50 bg-background/70 flex h-14 shrink-0 items-center gap-3 border-b backdrop-blur-xl"
-          :class="isWindows ? 'app-drag pl-6 pr-36' : 'px-6'"
+          :class="isWindows ? 'pl-6 pr-36' : 'px-6'"
         >
           <div
             class="from-foreground to-foreground/70 text-background ring-foreground/10 shadow-soft flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ring-1"
@@ -191,6 +193,9 @@ onUnmounted(() => {
         </div>
       </div>
     </div>
+
+    <!-- Windows 无边框窗口控件；其他平台为空 -->
+    <WindowControls />
 
     <!-- 全局确认弹窗：统一替代各面板的原生确认框 -->
     <ConfirmDialog />
