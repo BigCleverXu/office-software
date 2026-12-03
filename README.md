@@ -1,5 +1,7 @@
 # reminder-app（Rust + Tauri 2）
 
+> 当前版本：3.0.1
+
 桌面端效率工具：把「定时提醒、日历、喝水、行情、积存金、天气、热点新闻、便签、文件搜索、设备调节、网站快捷打开、单机小游戏」收进一个常驻托盘的小窗口。
 
 本项目是 `/Users/jackxu/Desktop/code/vue/office-software`（Electron 39 + Vue 3，v2.11.6）的 Rust 复刻版：
@@ -118,13 +120,21 @@ pnpm tauri build
 - 提醒调度每 15 秒检查一次；A 股交易时段 3 秒、美股 5 秒刷新，连续失败 3 次退避 30 秒；金价 10 秒刷新；天气 10 分钟刷新。
 - 关闭窗口仅隐藏到托盘，提醒 / 行情 / 金价调度继续运行；托盘菜单可显示主窗口、进入行情或退出。
 
+## 更新记录
+
+### 3.0.1
+
+- 修复 Windows 安装包启动时额外弹出黑色命令行窗口的问题：release 构建改用 Windows GUI 子系统，`tauri dev` 仍保留控制台日志。
+- 修复天气城市搜索异常：城市联想从第三方个人接口切换为 Open-Meteo Geocoding，支持中文关键词并返回省 / 市 / 区县信息，单次最多 10 条；已固定的城市不受影响。
+- 版本号同步至 `package.json`、`tauri.conf.json` 与 `Cargo.toml`。
+
 ## 第三方接口与限流
 
 与 Electron 版一致：
 
 - 行情：`https://qt.gtimg.cn/q=...`（腾讯公开接口，批量请求）
 - 金价：`https://hq.sinajs.cn/list=gds_AU9999,hf_XAU,fx_susdcnh`（新浪财经公开行情）
-- 天气：Open-Meteo；城市联想：`api.songzixian.com`
+- 天气：Open-Meteo；城市联想：Open-Meteo Geocoding（`https://geocoding-api.open-meteo.com/v1/search`，输入已做防抖，单次最多返回 10 条）
 - 热点：`news.orz.ai`（orz-ai/hot_news）
 - 节假日：`timor.tech`
 - 更新：GitHub Releases API
@@ -136,7 +146,7 @@ pnpm tauri build
 - 设备模块 macOS 功能完整；Windows 为 PowerShell 基础枚举，逐设备音量等能力尚未完全对齐；Linux 提示不支持（与原版一致）。
 - 系统通知点击后唤起窗口依赖系统行为；价格提醒通知点击直达行情页的定向跳转在部分平台可能仅激活应用。
 - Windows 使用无边框窗口 + 自绘最小化 / 最大化 / 关闭控件，macOS / Linux 保留原生标题栏；Windows 实机回归尚未执行。
-- 天气城市联想接口在测试时证书过期，已有城市天气加载不受影响；热点接口在测试时返回 502，均为第三方服务状态。
+- 天气城市联想已切换至 Open-Meteo Geocoding 接口；热点接口在测试时返回 502，为第三方服务状态。
 
 ## 免责声明
 

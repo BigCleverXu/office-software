@@ -10,7 +10,8 @@ use tauri::{AppHandle, Emitter, State};
 
 pub const MAX_CITIES: usize = 12;
 pub const FORECAST_ENDPOINT: &str = "https://api.open-meteo.com/v1/forecast";
-pub const CHINA_CITY_ENDPOINT: &str = "https://api.songzixian.com/api/china-city";
+pub const CITY_SEARCH_ENDPOINT: &str = "https://geocoding-api.open-meteo.com/v1/search";
+const CITY_SEARCH_LIMIT: usize = 10;
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -393,6 +394,74 @@ async fn request_forecast(city: &WeatherCity) -> Result<WeatherSnapshot, String>
     })
 }
 
+fn text_field(record: &serde_json::Map<String, Value>, key: &str) -> Option<String> {
+    record
+        .get(key)
+        .and_then(|value| value.as_str())
+        .map(|value| value.trim().to_string())
+        .filter(|value| !value.is_empty())
+}
+
+/// 解析 Open-Meteo Geocoding 响应为城市列表；字段缺失或坐标越界的条目直接丢弃。
+fn parse_city_search_results(payload: &Value) -> Vec<WeatherCity> {
+    let Some(items) = payload.get("results").and_then(|value| value.as_array()) else {
+        return Vec::new();
+    };
+    let mut cities = Vec::new();
+    let mut seen = std::collections::HashSet::new();
+    for item in items {
+        let Some(record) = item.as_object() else {
+            continue;
+        };
+        let Some(name) = text_field(record, "name") else {
+            continue;
+        };
+        let Some(latitude) = record.get("latitude").and_then(|value| value.as_f64()) else {
+            continue;
+        };
+        let Some(longitude) = record.get("longitude").and_then(|value| value.as_f64()) else {
+            continue;
+        };
+        if !valid_coordinate(latitude, 90.0) || !valid_coordinate(longitude, 180.0) {
+            continue;
+        }
+        let id = record
+            .get("id")
+            .and_then(|value| match value {
+                Value::Number(number) => number.as_i64().map(|id| format!("om:{id}")),
+                Value::String(text) => {
+                    let trimmed = text.trim();
+                    if trimmed.is_empty() {
+                        None
+                    } else {
+                        Some(format!("om:{trimmed}"))
+                    }
+                }
+                _ => None,
+            })
+            .unwrap_or_else(|| format!("{latitude:.4},{longitude:.4}"));
+        let candidate = serde_json::json!({
+            "id": id,
+            "name": name,
+            "admin1": text_field(record, "admin1").unwrap_or_default(),
+            "country": text_field(record, "country").unwrap_or_default(),
+            "city": text_field(record, "admin2"),
+            "district": text_field(record, "admin3"),
+            "latitude": latitude,
+            "longitude": longitude
+        });
+        if let Some(city) = normalize_city(&candidate) {
+            if seen.insert(city.id.clone()) {
+                cities.push(city);
+            }
+        }
+        if cities.len() >= CITY_SEARCH_LIMIT {
+            break;
+        }
+    }
+    cities
+}
+
 async fn search_cities(keyword: &str) -> Result<Vec<WeatherCity>, String> {
     let trimmed = keyword.trim();
     if trimmed.is_empty() {
@@ -400,8 +469,13 @@ async fn search_cities(keyword: &str) -> Result<Vec<WeatherCity>, String> {
     }
     let client = reqwest::Client::new();
     let response = client
-        .get(CHINA_CITY_ENDPOINT)
-        .query(&[("dataSource", "LOCAL_CHINA_CITY"), ("district", trimmed)])
+        .get(CITY_SEARCH_ENDPOINT)
+        .query(&[
+            ("name", trimmed.to_string()),
+            ("count", CITY_SEARCH_LIMIT.to_string()),
+            ("language", "zh".to_string()),
+            ("format", "json".to_string()),
+        ])
         .timeout(std::time::Duration::from_secs(10))
         .send()
         .await
@@ -413,84 +487,7 @@ async fn search_cities(keyword: &str) -> Result<Vec<WeatherCity>, String> {
         .json()
         .await
         .map_err(|_| "城市搜索失败，请检查网络".to_string())?;
-    let entries = payload
-        .get("data")
-        .and_then(|value| value.as_array())
-        .cloned()
-        .unwrap_or_default();
-    let mut cities = Vec::new();
-    let mut seen = std::collections::HashSet::new();
-    for entry in entries {
-        let Some(record) = entry.as_object() else {
-            continue;
-        };
-        let province = record
-            .get("province")
-            .and_then(|value| value.as_str())
-            .unwrap_or("")
-            .trim()
-            .to_string();
-        let city_name = record
-            .get("name")
-            .and_then(|value| value.as_str())
-            .unwrap_or("")
-            .trim()
-            .to_string();
-        let district = record
-            .get("district")
-            .and_then(|value| value.as_str())
-            .unwrap_or("")
-            .trim()
-            .to_string();
-        let code = record
-            .get("code")
-            .and_then(|value| value.as_str())
-            .unwrap_or("")
-            .trim()
-            .to_string();
-        let id = if !code.is_empty() {
-            code
-        } else {
-            record
-                .get("id")
-                .map(|value| value.to_string().trim_matches('"').to_string())
-                .unwrap_or_default()
-        };
-        let label = if !district.is_empty() {
-            district.clone()
-        } else {
-            city_name.clone()
-        };
-        let parse_coordinate = |value: Option<&Value>| -> Option<f64> {
-            match value {
-                Some(Value::Number(number)) => number.as_f64(),
-                Some(Value::String(text)) => text.trim().parse().ok(),
-                _ => None,
-            }
-        };
-        let Some(latitude) = parse_coordinate(record.get("latitude")) else {
-            continue;
-        };
-        let Some(longitude) = parse_coordinate(record.get("longitude")) else {
-            continue;
-        };
-        let candidate = serde_json::json!({
-            "id": id,
-            "name": label,
-            "admin1": province,
-            "country": "中国",
-            "city": city_name,
-            "district": district,
-            "latitude": latitude,
-            "longitude": longitude
-        });
-        if let Some(city) = normalize_city(&candidate) {
-            if seen.insert(city.id.clone()) {
-                cities.push(city);
-            }
-        }
-    }
-    Ok(cities)
+    Ok(parse_city_search_results(&payload))
 }
 
 // ---------------- 服务与持久化 ----------------
@@ -782,4 +779,115 @@ pub fn start_refresh_timer(app: AppHandle, service: Arc<WeatherService>) {
             service.refresh(&app).await;
         }
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn parses_open_meteo_results() {
+        let payload = serde_json::json!({
+            "results": [
+                {
+                    "id": 1808926,
+                    "name": "杭州",
+                    "latitude": 30.29365,
+                    "longitude": 120.16142,
+                    "country": "中国",
+                    "admin1": "浙江",
+                    "admin2": "杭州市",
+                    "admin3": null,
+                    "feature_code": "PPLA",
+                    "timezone": "Asia/Shanghai"
+                },
+                {
+                    "id": 1810676,
+                    "name": "甘孜",
+                    "latitude": 31.62667,
+                    "longitude": 99.99444,
+                    "country": "中国",
+                    "admin1": "四川",
+                    "admin2": "甘孜藏族自治州",
+                    "admin3": null
+                }
+            ]
+        });
+        let cities = parse_city_search_results(&payload);
+        assert_eq!(cities.len(), 2);
+        let first = &cities[0];
+        assert_eq!(first.name, "杭州");
+        assert_eq!(first.admin1, "浙江");
+        assert_eq!(first.city.as_deref(), Some("杭州市"));
+        assert_eq!(first.country, "中国");
+        assert_eq!(first.latitude, 30.29365);
+        assert_eq!(first.longitude, 120.16142);
+        assert_eq!(first.id, "om:1808926");
+    }
+
+    #[test]
+    fn empty_or_invalid_payload_returns_no_cities() {
+        assert!(parse_city_search_results(&serde_json::json!({})).is_empty());
+        assert!(parse_city_search_results(&serde_json::json!({ "results": [] })).is_empty());
+        assert!(parse_city_search_results(&serde_json::json!({ "results": "oops" })).is_empty());
+    }
+
+    #[test]
+    fn skips_invalid_entries() {
+        let payload = serde_json::json!({
+            "results": [
+                { "id": 1, "name": "杭州", "latitude": 30.29365, "longitude": 120.16142 },
+                { "id": 2, "latitude": 31.0, "longitude": 121.0 },
+                { "id": 3, "name": "上海", "longitude": 121.4737 },
+                { "id": 4, "name": "越界", "latitude": 100.0, "longitude": 121.0 },
+                { "id": 5, "name": "成都", "latitude": 30.5728, "longitude": 104.0668 }
+            ]
+        });
+        let cities = parse_city_search_results(&payload);
+        assert_eq!(cities.len(), 2);
+        assert_eq!(cities[0].name, "杭州");
+        assert_eq!(cities[1].name, "成都");
+    }
+
+    #[test]
+    fn deduplicates_by_id_keeping_first() {
+        let payload = serde_json::json!({
+            "results": [
+                { "id": 7, "name": "杭州", "latitude": 30.29365, "longitude": 120.16142 },
+                { "id": 7, "name": "重复", "latitude": 30.29365, "longitude": 120.16142 }
+            ]
+        });
+        let cities = parse_city_search_results(&payload);
+        assert_eq!(cities.len(), 1);
+        assert_eq!(cities[0].name, "杭州");
+    }
+
+    #[test]
+    fn falls_back_to_coordinate_id() {
+        let payload = serde_json::json!({
+            "results": [
+                { "name": "杭州", "latitude": 30.29366, "longitude": 120.16142 }
+            ]
+        });
+        let cities = parse_city_search_results(&payload);
+        assert_eq!(cities.len(), 1);
+        assert_eq!(cities[0].id, "30.2937,120.1614");
+    }
+
+    #[test]
+    fn limits_results_to_city_search_limit() {
+        let items: Vec<Value> = (0..15)
+            .map(|index| {
+                serde_json::json!({
+                    "id": index,
+                    "name": format!("城市{index}"),
+                    "latitude": 30.0 + index as f64 * 0.01,
+                    "longitude": 120.0 + index as f64 * 0.01
+                })
+            })
+            .collect();
+        let cities = parse_city_search_results(&serde_json::json!({ "results": items }));
+        assert_eq!(cities.len(), CITY_SEARCH_LIMIT);
+        assert_eq!(cities.len(), 10);
+    }
 }
