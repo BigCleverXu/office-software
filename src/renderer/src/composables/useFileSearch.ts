@@ -224,7 +224,10 @@ function createFileSearch(): UseFileSearch {
 
   onMounted(async () => {
     await loadState()
-    await refreshServiceStatus()
+    // 状态查询延后到首帧之后，避免与启动阶段的索引加载竞争。
+    window.setTimeout(() => {
+      void refreshServiceStatus()
+    }, 0)
     unsubscribeState = window.api.files.onStateChanged(applyState)
     unsubscribeProgress = window.api.files.onScanProgress((next) => {
       progress.value = next.done ? null : next

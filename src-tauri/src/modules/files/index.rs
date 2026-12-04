@@ -147,6 +147,8 @@ pub struct FilesIndex {
     pub names: Vec<u8>,
     /// 父节点（含虚拟根 id）→ 子条目 id；仅目录需要，但统一记录便于遍历。
     pub children: HashMap<u32, Vec<u32>>,
+    /// 子节点表是否已构建；快照加载后延迟到首次写入 / 查找时构建。
+    pub children_ready: bool,
     pub deleted: usize,
     pub saved_at: Option<i64>,
 }
@@ -164,9 +166,23 @@ impl FilesIndex {
             entries: Vec::new(),
             names: Vec::new(),
             children: HashMap::new(),
+            children_ready: true,
             deleted: 0,
             saved_at: None,
         }
+    }
+
+    /// 首次需要父子关系时构建子节点表（快照加载后延迟执行，缩短启动耗时）。
+    pub fn ensure_children(&mut self) {
+        if self.children_ready {
+            return;
+        }
+        let mut children: HashMap<u32, Vec<u32>> = HashMap::new();
+        for (position, entry) in self.entries.iter().enumerate() {
+            children.entry(entry.parent).or_default().push(position as u32);
+        }
+        self.children = children;
+        self.children_ready = true;
     }
 
     /// 设置根目录；返回根目录是否发生变化。
@@ -266,7 +282,8 @@ impl FilesIndex {
         }
     }
 
-    pub fn find_child(&self, parent: u32, name_norm: &str) -> Option<u32> {
+    pub fn find_child(&mut self, parent: u32, name_norm: &str) -> Option<u32> {
+        self.ensure_children();
         let children = self.children.get(&parent)?;
         children
             .iter()
@@ -275,7 +292,7 @@ impl FilesIndex {
     }
 
     /// 按路径逐级查找条目；不存在返回 None。
-    pub fn find_path(&self, path: &str) -> Option<u32> {
+    pub fn find_path(&mut self, path: &str) -> Option<u32> {
         let norm = normalize_path(path);
         let root_index = self.root_index_of_norm(&norm)?;
         let root = &self.roots[root_index];
@@ -322,6 +339,7 @@ impl FilesIndex {
         size: u64,
         mtime: u32,
     ) -> u32 {
+        self.ensure_children();
         let (name_off, name_len) = self.push_name(name);
         let id = self.entries.len() as u32;
         let kind = if is_dir {
@@ -432,6 +450,7 @@ impl FilesIndex {
         if id >= ROOT_BASE {
             return 0;
         }
+        self.ensure_children();
         let mut removed = 0;
         let mut stack = vec![id];
         while let Some(current) = stack.pop() {
@@ -491,6 +510,7 @@ impl FilesIndex {
         self.entries = entries;
         self.names = names;
         self.children = children;
+        self.children_ready = true;
         self.deleted = 0;
     }
 
@@ -512,16 +532,14 @@ impl FilesIndex {
         index.set_roots(&snapshot.roots);
         index.names = snapshot.names;
         index.entries = snapshot.entries;
-        let mut children: HashMap<u32, Vec<u32>> = HashMap::new();
-        let mut deleted = 0;
-        for (position, entry) in index.entries.iter().enumerate() {
-            if entry.is_deleted() {
-                deleted += 1;
-            }
-            children.entry(entry.parent).or_default().push(position as u32);
-        }
-        index.children = children;
-        index.deleted = deleted;
+        index.deleted = index
+            .entries
+            .iter()
+            .filter(|entry| entry.is_deleted())
+            .count();
+        // 子节点表延迟构建：快照加载只恢复数组，首次写入 / 路径查找时再建。
+        index.children = HashMap::new();
+        index.children_ready = false;
         index.saved_at = Some(snapshot.saved_at);
         Some(index)
     }
