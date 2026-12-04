@@ -1,0 +1,239 @@
+//! 用户态遍历：首次建索引与单目录补齐的兜底数据源。
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use parking_lot::RwLock;
+use walkdir::WalkDir;
+
+use super::super::index::{mtime_seconds, FilesIndex};
+
+/// 只跳过系统虚拟目录；隐藏目录与 node_modules 等正常收录。
+pub fn should_skip_dir(name: &str) -> bool {
+    matches!(name, "$RECYCLE.BIN" | "System Volume Information")
+}
+
+fn walk_filter(entry: &walkdir::DirEntry) -> bool {
+    if entry.depth() == 0 {
+        return true;
+    }
+    if entry.file_type().is_symlink() {
+        return false;
+    }
+    if entry.file_type().is_dir() && should_skip_dir(&entry.file_name().to_string_lossy()) {
+        return false;
+    }
+    true
+}
+
+fn insert_from_dir(
+    dir: &Path,
+    index: &mut FilesIndex,
+    total: &mut i64,
+    progress: &mut dyn FnMut(i64, &Path),
+) {
+    let Some(dir_id) = index.find_path(&dir.to_string_lossy()) else {
+        return;
+    };
+    let mut dir_ids: HashMap<PathBuf, u32> = HashMap::new();
+    dir_ids.insert(dir.to_path_buf(), dir_id);
+    let walker = WalkDir::new(dir)
+        .follow_links(false)
+        .into_iter()
+        .filter_entry(walk_filter);
+    for entry in walker.filter_map(Result::ok) {
+        if entry.depth() == 0 {
+            continue;
+        }
+        let path = entry.path();
+        let Ok(metadata) = entry.metadata() else {
+            continue;
+        };
+        if !metadata.is_file() && !metadata.is_dir() {
+            continue;
+        }
+        let Some(parent_path) = path.parent() else {
+            continue;
+        };
+        let Some(parent_id) = dir_ids.get(parent_path).copied() else {
+            continue;
+        };
+        let name = entry.file_name().to_string_lossy().to_string();
+        let is_dir = metadata.is_dir();
+        let id = index.insert_child_unchecked(
+            parent_id,
+            &name,
+            is_dir,
+            if is_dir { 0 } else { metadata.len() },
+            mtime_seconds(metadata.modified().ok()),
+        );
+        if is_dir {
+            dir_ids.insert(path.to_path_buf(), id);
+        }
+        *total += 1;
+        if *total % 500 == 0 {
+            progress(*total, path);
+        }
+    }
+}
+
+/// 扫描一个根目录；`base` 为已累计的条目数，`progress` 收到累计值。
+pub fn scan_root(
+    root: &str,
+    index: &mut FilesIndex,
+    base: i64,
+    progress: &mut dyn FnMut(i64, &Path),
+) {
+    let root_path = PathBuf::from(root);
+    if !root_path.is_dir() || index.root_id_of_path(root).is_none() {
+        return;
+    }
+    let mut total = base;
+    insert_from_dir(&root_path, index, &mut total, progress);
+    progress(total, &root_path);
+}
+
+/// 补齐单个目录（新增目录或监听事件触发的兜底）。
+pub fn scan_subtree(
+    dir: &Path,
+    index: &mut FilesIndex,
+    total: &mut i64,
+    progress: &mut dyn FnMut(i64, &Path),
+) {
+    insert_from_dir(dir, index, total, progress);
+}
+
+/// 统计一个根目录下的条目总数（与索引使用相同跳过规则，只遍历不取元数据）。
+pub fn count_root(
+    root: &str,
+    limit: i64,
+    progress: &mut dyn FnMut(i64),
+) -> Result<i64, String> {
+    let root_path = PathBuf::from(root);
+    if !root_path.is_dir() {
+        return Err(format!("无法读取磁盘 {root}"));
+    }
+    let mut count = 0i64;
+    let walker = WalkDir::new(&root_path)
+        .follow_links(false)
+        .into_iter()
+        .filter_entry(walk_filter);
+    for entry in walker {
+        let Ok(entry) = entry else {
+            continue;
+        };
+        if entry.depth() == 0 {
+            continue;
+        }
+        count += 1;
+        if count % 2000 == 0 {
+            progress(count);
+        }
+        if count >= limit {
+            break;
+        }
+    }
+    progress(count);
+    Ok(count)
+}
+
+/// 首次全盘索引：分批写入活动索引，扫描期间即可搜到已索引文件。
+///
+/// 返回 `(累计条目数, 是否达到上限)`；根目录不可读时返回 Err。
+pub fn scan_root_incremental(
+    root: &str,
+    index: &Arc<RwLock<FilesIndex>>,
+    base: i64,
+    limit: usize,
+    progress: &mut dyn FnMut(i64, &Path),
+) -> Result<(i64, bool), String> {
+    let root_path = PathBuf::from(root);
+    let root_id = index
+        .read()
+        .root_id_of_path(root)
+        .ok_or_else(|| format!("无法索引 {root}"))?;
+    if !root_path.is_dir() {
+        return Err(format!("无法读取磁盘 {root}"));
+    }
+    let mut total = base;
+    let mut dir_ids: HashMap<PathBuf, u32> = HashMap::new();
+    dir_ids.insert(root_path.clone(), root_id);
+    let mut batch: Vec<(u32, String, bool, u64, u32)> = Vec::new();
+    let mut hit_limit = false;
+
+    let flush = |batch: &mut Vec<(u32, String, bool, u64, u32)>, index: &Arc<RwLock<FilesIndex>>| {
+        if batch.is_empty() {
+            return;
+        }
+        let mut guard = index.write();
+        for (parent, name, is_dir, size, mtime) in batch.drain(..) {
+            guard.insert_child_unchecked(parent, &name, is_dir, size, mtime);
+        }
+    };
+
+    let walker = WalkDir::new(&root_path)
+        .follow_links(false)
+        .into_iter()
+        .filter_entry(walk_filter);
+    let mut first_error = true;
+    for entry in walker {
+        let entry = match entry {
+            Ok(entry) => entry,
+            Err(error) => {
+                if first_error {
+                    first_error = false;
+                    eprintln!("[files] 跳过无法读取的路径: {error}");
+                }
+                continue;
+            }
+        };
+        if entry.depth() == 0 {
+            continue;
+        }
+        let path = entry.path();
+        let Ok(metadata) = entry.metadata() else {
+            continue;
+        };
+        if !metadata.is_file() && !metadata.is_dir() {
+            continue;
+        }
+        let Some(parent_path) = path.parent() else {
+            continue;
+        };
+        let Some(parent_id) = dir_ids.get(parent_path).copied() else {
+            continue;
+        };
+        let name = entry.file_name().to_string_lossy().to_string();
+        let is_dir = metadata.is_dir();
+        if is_dir {
+            flush(&mut batch, index);
+            let mut guard = index.write();
+            let id = guard.insert_child_unchecked(parent_id, &name, true, 0, 0);
+            drop(guard);
+            dir_ids.insert(path.to_path_buf(), id);
+        } else {
+            batch.push((
+                parent_id,
+                name,
+                false,
+                metadata.len(),
+                mtime_seconds(metadata.modified().ok()),
+            ));
+            if batch.len() >= 500 {
+                flush(&mut batch, index);
+            }
+        }
+        total += 1;
+        if total as usize >= limit {
+            hit_limit = true;
+            break;
+        }
+        if total % 500 == 0 {
+            progress(total, path);
+        }
+    }
+    flush(&mut batch, index);
+    progress(total, &root_path);
+    Ok((total, hit_limit))
+}

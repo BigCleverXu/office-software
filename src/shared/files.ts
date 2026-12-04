@@ -214,8 +214,8 @@ export const MAX_TEXT_PREVIEW_BYTES = 204800
 /** 二进制嗅探读取的字节数（前 8 KB 出现空字节即判定为二进制） */
 export const BINARY_SNIFF_BYTES = 8192
 
-/** 距上次扫描超过该间隔时，启动后台重扫（30 分钟） */
-export const RESCAN_INTERVAL_MS = 1800000
+/** 距上次索引超过该间隔时，启动后台重建（24 小时） */
+export const RESCAN_INTERVAL_MS = 86400000
 
 /** 索引中的一条文件记录 */
 export interface FileEntry {
@@ -257,7 +257,7 @@ export interface FileSearchResult {
 
 /** 索引状态 */
 export interface FileSearchState {
-  /** 已配置的搜索目录 */
+  /** 自动枚举的本地磁盘 / 本地卷 */
   roots: string[]
   /** 已索引文件数 */
   indexedCount: number
@@ -267,13 +267,29 @@ export interface FileSearchState {
   scanning: boolean
   /** 当前扫描已处理文件数 */
   scanScanned: number
+  /** 本次扫描预计总数；0 表示仍在统计 */
+  scanTotal: number
+  /** 扫描阶段：counting / indexing；空字符串表示未在扫描 */
+  scanPhase: string
   /** 当前扫描所在目录 */
   scanCurrentDir: string
+  /** 当前索引引擎 */
+  engine?: 'ntfs' | 'walker'
+  /** 服务不可用 / 安装失败原因 */
+  serviceError?: string
+  /** 扫描异常（磁盘不可读、条目超限等） */
+  scanError?: string
+  /** 是否拒绝过管理员授权 */
+  serviceDeclined: boolean
 }
 
 /** 扫描进度事件 */
 export interface FileScanProgress {
   scanned: number
+  /** 预计总数；0 表示仍在统计 */
+  total: number
+  /** 扫描阶段：counting / indexing */
+  phase: string
   currentDir: string
   /** 本轮扫描是否已结束 */
   done: boolean
@@ -301,13 +317,6 @@ export interface FileActionResult {
   error?: string
 }
 
-/** 添加搜索目录（系统选择对话框）响应 */
-export interface FileRootsResult {
-  canceled: boolean
-  roots: string[]
-  error?: string
-}
-
 /** IPC 通道名称 */
 export const FILE_SEARCH_CHANNELS = {
   getState: 'files:get-state',
@@ -322,16 +331,25 @@ export const FILE_SEARCH_CHANNELS = {
   scanProgress: 'files:scan-progress'
 } as const
 
+/** 索引服务状态（Windows 可选加速） */
+export interface FileServiceStatus {
+  /** 服务是否已安装且运行中 */
+  available: boolean
+  /** 当前索引引擎 */
+  engine: 'ntfs' | 'walker'
+}
+
 /** 渲染进程可用的文件搜索 API（由 preload 暴露） */
 export interface FileSearchApi {
   getState: () => Promise<FileSearchState>
   search: (query: FileSearchQuery) => Promise<FileSearchResult>
-  addRoots: () => Promise<FileRootsResult>
-  removeRoot: (root: string) => Promise<FileSearchState>
   rescan: () => Promise<FileSearchState>
   preview: (path: string) => Promise<FilePreviewResult>
   open: (path: string) => Promise<FileActionResult>
   reveal: (path: string) => Promise<FileActionResult>
+  serviceStatus: () => Promise<FileServiceStatus>
+  installService: () => Promise<FileActionResult>
+  uninstallService: () => Promise<FileActionResult>
   onStateChanged: (callback: (state: FileSearchState) => void) => () => void
   onScanProgress: (callback: (progress: FileScanProgress) => void) => () => void
 }

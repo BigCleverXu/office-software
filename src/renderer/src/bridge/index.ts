@@ -51,12 +51,12 @@ import type {
 import type {
   FileActionResult,
   FilePreviewResult,
-  FileRootsResult,
   FileScanProgress,
   FileSearchApi,
   FileSearchQuery,
   FileSearchResult,
-  FileSearchState
+  FileSearchState,
+  FileServiceStatus
 } from '@shared/files'
 import type {
   BrowserScanResult,
@@ -256,14 +256,14 @@ const files: FileSearchApi = {
   getState: () => call<FileSearchState>('files_get_state'),
   search: (query: FileSearchQuery) =>
     call<FileSearchResult>('files_search', { query }),
-  addRoots: () => call<FileRootsResult>('files_add_roots'),
-  removeRoot: (root: string) =>
-    call<FileSearchState>('files_remove_root', { root }),
   rescan: () => call<FileSearchState>('files_rescan'),
   preview: (path: string) =>
     call<FilePreviewResult>('files_preview', { path }),
   open: (path: string) => call<FileActionResult>('files_open', { path }),
   reveal: (path: string) => call<FileActionResult>('files_reveal', { path }),
+  serviceStatus: () => call<FileServiceStatus>('files_service_status'),
+  installService: () => call<FileActionResult>('files_install_service'),
+  uninstallService: () => call<FileActionResult>('files_uninstall_service'),
   onStateChanged: (callback) => subscribe('files:state-changed', callback),
   onScanProgress: (callback) =>
     subscribe<FileScanProgress>('files:scan-progress', callback)

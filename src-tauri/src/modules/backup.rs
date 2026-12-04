@@ -7,11 +7,11 @@ use std::fs;
 use std::path::{Path, PathBuf};
 use std::time::Duration;
 
-/// 导入时需要跳过的可重建缓存表。
-pub const IGNORED_IMPORT_TABLES: [&str; 1] = ["file_index"];
+/// 导入时需要跳过的可重建缓存表（当前文件索引已迁出数据库，暂无忽略项）。
+pub const IGNORED_IMPORT_TABLES: [&str; 0] = [];
 
-/// 业务表清单（含可重建缓存表，导入时通过 `IGNORED_IMPORT_TABLES` 过滤）。
-const BUSINESS_TABLES: [&str; 14] = [
+/// 业务表清单。
+const BUSINESS_TABLES: [&str; 13] = [
     "alarms",
     "notes",
     "countdowns",
@@ -25,7 +25,6 @@ const BUSINESS_TABLES: [&str; 14] = [
     "market_alerts",
     "settings",
     "holiday_cache",
-    "file_index",
 ];
 
 fn import_tables() -> Vec<&'static str> {
@@ -982,17 +981,11 @@ mod tests {
     }
 
     #[test]
-    fn import_skips_file_index_and_merges_settings() {
+    fn import_merges_settings_and_holidays() {
         let dir = temp_dir("ignored-table");
         let target = Db::open(&dir.join("target.db")).unwrap();
         {
             let conn = target.conn();
-            conn.execute(
-                "INSERT INTO file_index (path, root, name, name_lower, dir, extension, kind, size, modified_at, run_token) \
-                 VALUES ('target-only', '/', 'target-only', 'target-only', '/', 'txt', 'document', 0, 0, 0)",
-                [],
-            )
-            .unwrap();
             conn.execute(
                 "INSERT INTO settings (key, value) VALUES ('app', '\"target\"')",
                 [],
@@ -1004,12 +997,6 @@ mod tests {
         let source = Db::open(&source_path).unwrap();
         {
             let conn = source.conn();
-            conn.execute(
-                "INSERT INTO file_index (path, root, name, name_lower, dir, extension, kind, size, modified_at, run_token) \
-                 VALUES ('source-only', '/', 'source-only', 'source-only', '/', 'txt', 'document', 0, 0, 0)",
-                [],
-            )
-            .unwrap();
             conn.execute(
                 "INSERT INTO settings (key, value) VALUES ('app', '\"source\"')",
                 [],
@@ -1038,14 +1025,8 @@ mod tests {
         .unwrap();
 
         assert!(outcome.tables.iter().all(|item| item.table != "file_index"));
-        assert!(IGNORED_IMPORT_TABLES.contains(&"file_index"));
 
         let conn = target.conn();
-        assert_eq!(count_rows(&conn, "file_index"), 1);
-        let path: String = conn
-            .query_row("SELECT path FROM file_index", [], |row| row.get(0))
-            .unwrap();
-        assert_eq!(path, "target-only");
         let app: String = conn
             .query_row("SELECT value FROM settings WHERE key = 'app'", [], |row| {
                 row.get(0)

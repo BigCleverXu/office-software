@@ -8,7 +8,8 @@ import type {
   FileKindFilter,
   FileScanProgress,
   FileSearchResult,
-  FileSearchState
+  FileSearchState,
+  FileServiceStatus
 } from '@shared/files'
 
 /** 各类型数量：all 为各类型之和，其余按类型 */
@@ -17,6 +18,7 @@ export type FileKindCounts = Record<FileKind | 'all', number>
 /** 文件搜索 composable 暴露的能力 */
 export interface UseFileSearch {
   state: Ref<FileSearchState>
+  serviceStatus: Ref<FileServiceStatus>
   loading: Ref<boolean>
   keyword: Ref<string>
   activeKind: Ref<FileKindFilter>
@@ -27,10 +29,11 @@ export interface UseFileSearch {
   hasKeyword: ComputedRef<boolean>
   scanningProgress: ComputedRef<FileScanProgress>
   loadState: () => Promise<void>
+  refreshServiceStatus: () => Promise<void>
+  installService: () => Promise<boolean>
+  uninstallService: () => Promise<boolean>
   runSearch: () => Promise<void>
   rescan: () => Promise<boolean>
-  addRoots: () => Promise<boolean>
-  removeRoot: (root: string) => Promise<void>
   moveSelection: (delta: number) => void
   setSelectedIndex: (index: number) => void
 }
@@ -42,7 +45,10 @@ const INITIAL_STATE: FileSearchState = {
   indexedAt: null,
   scanning: false,
   scanScanned: 0,
-  scanCurrentDir: ''
+  scanTotal: 0,
+  scanPhase: '',
+  scanCurrentDir: '',
+  serviceDeclined: false
 }
 
 /** 全类型计数为 0 的记录 */
@@ -65,6 +71,10 @@ function emptyResult(): FileSearchResult {
  */
 function createFileSearch(): UseFileSearch {
   const state = ref<FileSearchState>({ ...INITIAL_STATE })
+  const serviceStatus = ref<FileServiceStatus>({
+    available: false,
+    engine: 'walker'
+  })
   const loading = ref(false)
   const keyword = ref('')
   const activeKind = ref<FileKindFilter>('all')
@@ -104,6 +114,8 @@ function createFileSearch(): UseFileSearch {
 
   const scanningProgress = computed<FileScanProgress>(() => ({
     scanned: progress.value?.scanned ?? state.value.scanScanned,
+    total: progress.value?.total ?? state.value.scanTotal,
+    phase: progress.value?.phase ?? state.value.scanPhase,
     currentDir: progress.value?.currentDir || state.value.scanCurrentDir,
     done: !state.value.scanning
   }))
@@ -147,6 +159,34 @@ function createFileSearch(): UseFileSearch {
     }
   }
 
+  const refreshServiceStatus = async (): Promise<void> => {
+    try {
+      serviceStatus.value = await window.api.files.serviceStatus()
+    } catch {
+      serviceStatus.value = { available: false, engine: 'walker' }
+    }
+  }
+
+  const installService = async (): Promise<boolean> => {
+    try {
+      const result = await window.api.files.installService()
+      await refreshServiceStatus()
+      return result.ok
+    } catch {
+      return false
+    }
+  }
+
+  const uninstallService = async (): Promise<boolean> => {
+    try {
+      const result = await window.api.files.uninstallService()
+      await refreshServiceStatus()
+      return result.ok
+    } catch {
+      return false
+    }
+  }
+
   const rescan = async (): Promise<boolean> => {
     try {
       applyState(await window.api.files.rescan())
@@ -154,29 +194,6 @@ function createFileSearch(): UseFileSearch {
       return true
     } catch {
       return false
-    }
-  }
-
-  const addRoots = async (): Promise<boolean> => {
-    try {
-      const res = await window.api.files.addRoots()
-      if (res.canceled || res.error || res.roots.length === 0) {
-        return false
-      }
-      await loadState()
-      await runSearch()
-      return true
-    } catch {
-      return false
-    }
-  }
-
-  const removeRoot = async (root: string): Promise<void> => {
-    try {
-      applyState(await window.api.files.removeRoot(root))
-      await runSearch()
-    } catch {
-      // 失败时保持界面可用
     }
   }
 
@@ -194,7 +211,8 @@ function createFileSearch(): UseFileSearch {
     selectedIndex.value = Math.min(Math.max(index, 0), total - 1)
   }
 
-  const debouncedRunSearch = useDebounceFn(runSearch, 150)
+  /** 输入防抖 200ms；连续输入最多 400ms 必触发一次 */
+  const debouncedRunSearch = useDebounceFn(runSearch, 200, { maxWait: 400 })
 
   watch(keyword, () => {
     void debouncedRunSearch()
@@ -206,6 +224,7 @@ function createFileSearch(): UseFileSearch {
 
   onMounted(async () => {
     await loadState()
+    await refreshServiceStatus()
     unsubscribeState = window.api.files.onStateChanged(applyState)
     unsubscribeProgress = window.api.files.onScanProgress((next) => {
       progress.value = next.done ? null : next
@@ -232,6 +251,7 @@ function createFileSearch(): UseFileSearch {
 
   return {
     state,
+    serviceStatus,
     loading,
     keyword,
     activeKind,
@@ -242,10 +262,11 @@ function createFileSearch(): UseFileSearch {
     hasKeyword,
     scanningProgress,
     loadState,
+    refreshServiceStatus,
+    installService,
+    uninstallService,
     runSearch,
     rescan,
-    addRoots,
-    removeRoot,
     moveSelection,
     setSelectedIndex
   }

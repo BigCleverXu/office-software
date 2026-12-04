@@ -115,9 +115,9 @@
 | 原文件 | Rust 文件 | 命令 / 事件 | 数据表 |
 | --- | --- | --- | --- |
 | `FileSearchPanel.vue`、`FileResultList.vue`、`FilePreviewDialog.vue`、`FileRootsDialog.vue` | 复用前端 | — | — |
-| `main/file-index-store.ts` | `modules/files.rs`（`FileService::search`） | `files_search` | `file_index` |
-| `main/file-scanner.ts` | `FileService::rescan`（walkdir） | `files_rescan`、`files:scan-progress` | `file_index` |
-| `main/file-search-service.ts` | `FileService` | `files_get_state/add_roots/remove_root/preview/open/reveal`、`files:state-changed` | `settings`（`file_search_roots` 等） |
+| `main/file-index-store.ts` | `modules/files/index.rs`（内存索引 + 快照） | `files_search` | 快照 `files-index/index.bin` |
+| `main/file-scanner.ts` | `modules/files/providers`（walkdir / notify / NTFS 服务）+ `disks.rs` 自动磁盘枚举 | `files_rescan`、`files:scan-progress` | 快照 `files-index/index.bin` |
+| `main/file-search-service.ts` | `FileService`（启动自动全盘索引、自动确保服务） | `files_get_state/rescan/preview/open/reveal`、`files:state-changed`、`files_service_status/install/uninstall` | 设置 `files_service_install_declined` |
 | `main/file-protocol.ts` | `handle_app_file` + `parse_range` | `app-file` 协议 | — |
 
 跳过隐藏目录、`node_modules`、`.git` 等；搜索不区分大小写、完全匹配/前缀/包含排序、上限 200；预览文本 >200KB 截断、二进制嗅探 8KB；目录外返回 403。
