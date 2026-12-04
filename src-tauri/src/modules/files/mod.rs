@@ -375,25 +375,32 @@ impl FileService {
 
     // ---------------- 建索引 ----------------
 
-    /// 启动流水线：加载快照 → 确保索引服务 → 全盘扫描。
+    /// 启动流水线：后台加载快照 → 确保索引服务 → 全盘扫描，主线程立即返回。
     pub fn startup(self: &Arc<Self>, app: AppHandle) {
-        let roots = self.refresh_scope();
-        if roots.is_empty() {
-            self.runtime.lock().scan_error = Some("未检测到可索引的本地磁盘".to_string());
-            self.emit_state(&app);
-            return;
-        }
-        let mut loaded = false;
-        if let Some(loaded_index) = self.store.load() {
-            // 空快照（历史异常写入）视为无效，强制重新扫描
-            if loaded_index.same_roots(&roots) && (loaded_index.len() > 0 || roots.is_empty()) {
-                *self.index.write() = loaded_index;
-                loaded = true;
-            }
-        }
-        self.emit_state(&app);
         let this = self.clone();
         std::thread::spawn(move || {
+            let started = std::time::Instant::now();
+            let roots = this.refresh_scope();
+            if roots.is_empty() {
+                this.runtime.lock().scan_error = Some("未检测到可索引的本地磁盘".to_string());
+                this.emit_state(&app);
+                return;
+            }
+            let load_started = std::time::Instant::now();
+            let mut loaded = false;
+            if let Some(loaded_index) = this.store.load() {
+                // 空快照（历史异常写入）视为无效，强制重新扫描
+                if loaded_index.same_roots(&roots)
+                    && (loaded_index.len() > 0 || roots.is_empty())
+                {
+                    *this.index.write() = loaded_index;
+                    loaded = true;
+                }
+            }
+            eprintln!("[files] 快照加载耗时 {:?}", load_started.elapsed());
+            this.emit_state(&app);
+            // 让窗口先完成首帧，再启动服务检查与全盘扫描。
+            std::thread::sleep(std::time::Duration::from_millis(800));
             this.ensure_service(&app);
             let mut stale = !loaded
                 || crate::models::now_ms()
@@ -410,7 +417,13 @@ impl FileService {
             } else {
                 this.start_watch(app.clone());
             }
+            eprintln!("[files] 启动流水线耗时 {:?}", started.elapsed());
         });
+    }
+
+    /// 当前索引引擎（供状态命令快速读取，不触发管道 ping）。
+    pub fn engine(&self) -> String {
+        self.runtime.lock().engine.clone()
     }
 
     /// Windows：确保索引服务可用（必要时自动提权安装一次）。
@@ -1153,8 +1166,11 @@ pub fn parse_range(header: &str, size: u64) -> Option<(u64, u64)> {
 // ---------------- 命令 ----------------
 
 #[tauri::command]
-pub fn files_get_state(state: State<'_, AppState>) -> FileSearchState {
-    state.files.state()
+pub async fn files_get_state(state: State<'_, AppState>) -> Result<FileSearchState, String> {
+    let files = state.files.clone();
+    tauri::async_runtime::spawn_blocking(move || files.state())
+        .await
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -1199,51 +1215,54 @@ pub struct FileServiceStatus {
 }
 
 #[tauri::command]
-pub fn files_service_status() -> FileServiceStatus {
-    #[cfg(windows)]
-    {
-        let available = providers::ntfs::available();
-        FileServiceStatus {
-            available,
-            engine: if available { "ntfs" } else { "walker" }.to_string(),
-        }
-    }
-    #[cfg(not(windows))]
-    {
-        FileServiceStatus {
-            available: false,
-            engine: "walker".to_string(),
-        }
-    }
+pub async fn files_service_status(
+    state: State<'_, AppState>,
+) -> Result<FileServiceStatus, String> {
+    // 直接读取运行时引擎状态，不再阻塞主线程做管道 ping。
+    let engine = state.files.engine();
+    Ok(FileServiceStatus {
+        available: engine == "ntfs",
+        engine,
+    })
 }
 
 #[tauri::command]
-pub fn files_install_service(app: AppHandle, state: State<'_, AppState>) -> FileActionResult {
-    state.files.install_service(&app)
+pub async fn files_install_service(
+    app: AppHandle,
+    state: State<'_, AppState>,
+) -> Result<FileActionResult, String> {
+    let files = state.files.clone();
+    tauri::async_runtime::spawn_blocking(move || files.install_service(&app))
+        .await
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
-pub fn files_uninstall_service() -> FileActionResult {
-    #[cfg(windows)]
-    {
-        match win_svc::run_elevated("--uninstall") {
-            Ok(()) => FileActionResult {
-                ok: true,
-                error: None,
-            },
-            Err(error) => FileActionResult {
+pub async fn files_uninstall_service() -> Result<FileActionResult, String> {
+    tauri::async_runtime::spawn_blocking(|| {
+        #[cfg(windows)]
+        {
+            match win_svc::run_elevated("--uninstall") {
+                Ok(()) => FileActionResult {
+                    ok: true,
+                    error: None,
+                },
+                Err(error) => FileActionResult {
+                    ok: false,
+                    error: Some(error),
+                },
+            }
+        }
+        #[cfg(not(windows))]
+        {
+            FileActionResult {
                 ok: false,
-                error: Some(error),
-            },
+                error: Some("索引服务仅支持 Windows".to_string()),
+            }
         }
-    }
-    #[cfg(not(windows))]
-    {
-        FileActionResult {
-            ok: false,
-            error: Some("索引服务仅支持 Windows".to_string()),
-        }
-    }
+    })
+    .await
+    .map_err(|error| error.to_string())
 }
 
 #[cfg(test)]

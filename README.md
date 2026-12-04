@@ -1,6 +1,6 @@
 # reminder-app（Rust + Tauri 2）
 
-> 当前版本：3.0.1
+> 当前版本：3.0.2
 
 桌面端效率工具：把「定时提醒、日历、喝水、行情、积存金、天气、热点新闻、便签、文件搜索、设备调节、网站快捷打开、单机小游戏」收进一个常驻托盘的小窗口。
 
@@ -8,7 +8,7 @@
 
 - **后端全部由 Rust 实现**（Tauri 2），负责 SQLite、调度器、HTTP 取数、文件扫描、系统通知、托盘、更新与设备控制。
 - **前端复用原 Vue 3 渲染层**（组件、composables、Tailwind/shadcn 样式、小游戏），通过 `src/renderer/src/bridge` 将原 `window.api` 映射到 Tauri 命令与事件，视觉与交互保持一致。
-- **直接复用原 SQLite 数据库**（schema v13），首次启动优先读取 Electron 旧 userData 下的 `office-software.db`，原有提醒、便签、自选股、喝水记录等数据无需迁移。
+- **直接复用原 SQLite 数据库**（schema v14），首次启动优先读取 Electron 旧 userData 下的 `office-software.db`，原有提醒、便签、自选股、喝水记录等数据无需迁移。
 
 ## 功能模块
 
@@ -37,7 +37,7 @@
 | 前端 | Vue 3.5 + TypeScript + Tailwind CSS 4 + shadcn-vue（reka-ui） + lucide-vue-next + VueUse + lunar-typescript + dayjs |
 | 构建 | Vite 7 + @tauri-apps/cli 2 |
 | 测试 | Vitest（前端纯函数/composables）+ cargo test（Rust） |
-| 存储 | SQLite，schema v13，复用 `office-software.db` |
+| 存储 | SQLite，schema v14，复用 `office-software.db` |
 
 ## 目录结构
 
@@ -48,7 +48,7 @@ office-software/
 │  └─ shared/                   # 主进程 / 渲染层共享类型与纯函数（TS）
 ├─ src-tauri/
 │  ├─ src/
-│  │  ├─ db.rs                  # schema v13、迁移、旧 JSON 导入、数据库路径
+│  │  ├─ db.rs                  # schema v14、迁移、旧 JSON 导入、数据库路径
 │  │  ├─ models.rs              # 共享 DTO 与规范化函数
 │  │  ├─ state.rs               # AppState、提醒调度器
 │  │  ├─ modules/               # alarms/calendar/water/market/gold/weather/news/notes/files/sites/devices/update/settings
@@ -127,6 +127,18 @@ pnpm tauri build
 - 扫描进度分为「统计文件总数」与「建立索引」两个阶段，进度条按「已处理 / 总数」实时增长；文件搜索在阻塞线程池执行，结果列表使用固定行高虚拟滚动，索引期间输入与滚动保持流畅。
 
 ## 更新记录
+
+### 3.0.2
+
+- 文件搜索重构为常驻内存索引：紧凑条目 + 去重名池，路径按需还原，查询为单趟并行扫描；索引快照使用 zstd 压缩，启动直接加载。
+- 启动后自动索引本机全部本地磁盘，移除手动添加搜索目录；扫描在后台分批写入，索引期间即可搜索。
+- Windows 接入 NTFS 索引服务：通过 USN 日志做秒级增量更新，首次启动自动提权安装一次；服务不可用时自动降级为用户态遍历。
+- 修复 NTFS 文件引用号未剥离序列号导致索引结果为空的问题；空索引不再覆盖旧快照，空结果自动回退普通遍历。
+- 进度条改为「统计文件总数 / 建立索引」两阶段真实进度，修复此前进度写死 100% 的问题。
+- 搜索结果列表改为固定行高虚拟滚动，搜索命令异步执行、快照压缩在锁外完成，索引期间输入与滚动保持流畅。
+- 修复首次打开应用白屏并提示「未响应」：快照加载、磁盘枚举与服务检查全部移到后台线程，窗口先完成首帧再开始索引；服务状态查询不再阻塞主线程。
+- 快照子节点表改为延迟构建，进一步缩短启动加载耗时。
+- 数据库 schema 升至 v14，移除已废弃的 SQLite 文件索引表；提醒、便签、自选股、持仓、喝水记录与设置全部保留。
 
 ### 3.0.1
 

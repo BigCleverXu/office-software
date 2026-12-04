@@ -3,6 +3,7 @@
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use std::time::Duration;
 
 use parking_lot::RwLock;
 use walkdir::WalkDir;
@@ -75,6 +76,10 @@ fn insert_from_dir(
         if *total % 500 == 0 {
             progress(*total, path);
         }
+        if *total % 5_000 == 0 {
+            std::thread::yield_now();
+            std::thread::sleep(Duration::from_millis(1));
+        }
     }
 }
 
@@ -129,6 +134,10 @@ pub fn count_root(
         count += 1;
         if count % 2000 == 0 {
             progress(count);
+        }
+        if count % 5_000 == 0 {
+            std::thread::yield_now();
+            std::thread::sleep(Duration::from_millis(1));
         }
         if count >= limit {
             break;
@@ -231,6 +240,10 @@ pub fn scan_root_incremental(
         }
         if total % 500 == 0 {
             progress(total, path);
+        }
+        if total % 5_000 == 0 {
+            std::thread::yield_now();
+            std::thread::sleep(Duration::from_millis(1));
         }
     }
     flush(&mut batch, index);

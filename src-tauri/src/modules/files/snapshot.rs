@@ -76,7 +76,7 @@ mod tests {
         let docs = index.find_child(root_id, "docs").unwrap();
         index.insert_child(docs, "Readme.md", false, 1024, 1_700_000_000);
         store.save(&index, 42).unwrap();
-        let loaded = store.load().expect("应能加载快照");
+        let mut loaded = store.load().expect("应能加载快照");
         assert_eq!(loaded.len(), 2);
         assert_eq!(loaded.saved_at, Some(42));
         assert!(loaded.find_path("/tmp/root/docs/readme.md").is_some());
