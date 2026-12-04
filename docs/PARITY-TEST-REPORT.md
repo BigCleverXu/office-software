@@ -93,7 +93,7 @@ Rust 测试覆盖：数据库建表/迁移/旧 JSON 导入、提醒重复规则�
 [webview] 页面加载完成: http://localhost:1420/
 ```
 
-数据库 `PRAGMA user_version = 13`，表：`alarms, calendar_events, countdowns, file_index, gold_holding, holiday_cache, market_alerts, notes, quick_site_groups, quick_sites, settings, watchlist, water_records, water_settings`。
+数据库 `PRAGMA user_version = 14`，表：`alarms, calendar_events, countdowns, gold_holding, holiday_cache, market_alerts, notes, quick_site_groups, quick_sites, settings, watchlist, water_records, water_settings`（文件索引已迁移到 `files-index/index.bin` 快照）。
 
 ### 5.2 模块巡检
 

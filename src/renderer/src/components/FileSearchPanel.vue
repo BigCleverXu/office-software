@@ -2,9 +2,8 @@
 import { computed, onMounted, ref } from 'vue'
 import { useEventListener, useTimeoutFn } from '@vueuse/core'
 import {
-  FolderCog,
-  FolderPlus,
   FolderSearch,
+  HardDrive,
   RefreshCw,
   Search,
   SearchX
@@ -32,7 +31,6 @@ const {
   hasKeyword,
   scanningProgress,
   rescan,
-  addRoots,
   moveSelection,
   setSelectedIndex
 } = useFileSearch()
@@ -134,14 +132,41 @@ const handleRescan = async (): Promise<void> => {
   showHint(ok ? '已发起重新扫描' : '重新扫描失败')
 }
 
-const handleAddRoots = async (): Promise<void> => {
-  const added = await addRoots()
-  if (added) {
-    showHint('已添加搜索目录，正在后台扫描')
-  } else {
-    showHint('添加目录失败')
+/** 引擎 / 服务 / 扫描异常的简要提示 */
+const statusNotice = computed<string>(() => {
+  const current = state.value
+  return current.scanError ?? current.serviceError ?? ''
+})
+
+const engineLabel = computed<string>(() => {
+  if (state.value.scanning) return '正在建立全盘索引'
+  return state.value.engine === 'ntfs' ? 'NTFS 快速索引' : '普通遍历'
+})
+
+/** 进度百分比：总数未知（统计阶段）时为 0，使用不定态动画 */
+const scanPercent = computed<number>(() => {
+  const total = scanningProgress.value.total || state.value.scanTotal
+  if (total <= 0) return 0
+  const scanned = scanningProgress.value.scanned
+  return Math.min(100, Math.max(0, Math.round((scanned / total) * 100)))
+})
+
+const scanTotalLabel = computed<string>(() =>
+  (scanningProgress.value.total || state.value.scanTotal).toLocaleString('zh-CN')
+)
+
+const scanPhaseLabel = computed<string>(() => {
+  if ((scanningProgress.value.phase || state.value.scanPhase) === 'counting') {
+    return '正在统计文件总数'
   }
-}
+  return '正在建立全盘索引'
+})
+
+const scanSummary = computed<string>(() => {
+  const total = scanningProgress.value.total || state.value.scanTotal
+  if (total <= 0) return `已统计 ${scannedLabel.value} 个文件与文件夹`
+  return `已处理 ${scannedLabel.value} / 共 ${scanTotalLabel.value}（${scanPercent.value}%）`
+})
 
 const handleKeydown = (event: KeyboardEvent): void => {
   if (overlayOpen.value || event.isComposing) return
@@ -195,8 +220,8 @@ onMounted(() => {
 
         <div class="flex shrink-0 items-center gap-2">
           <Button variant="outline" size="sm" @click="rootsOpen = true">
-            <FolderCog data-icon="inline-start" />
-            管理目录
+            <HardDrive data-icon="inline-start" />
+            索引状态
           </Button>
           <Button
             variant="outline"
@@ -218,16 +243,29 @@ onMounted(() => {
         <p class="text-muted-foreground text-sm">
           共索引
           <span class="text-foreground font-medium">{{ indexedLabel }}</span>
-          个文件与文件夹 · 上次扫描 {{ lastScanLabel }} ·
-          {{ state.roots.length }} 个目录
+          个文件与文件夹 · {{ engineLabel }} ·
+          {{ state.roots.length }} 个本地磁盘 · 更新于 {{ lastScanLabel }}
+        </p>
+
+        <p
+          v-if="statusNotice"
+          class="text-destructive bg-destructive/5 rounded-md px-3 py-1.5 text-xs"
+        >
+          {{ statusNotice }}
         </p>
 
         <p v-if="loading" class="text-muted-foreground text-xs">搜索中…</p>
 
         <div v-if="state.scanning" class="flex flex-col gap-1.5">
-          <Progress :model-value="100" class="h-1.5 animate-pulse" />
+          <Progress
+            :model-value="scanPercent"
+            class="h-1.5"
+            :class="{
+              'animate-pulse': scanPercent === 0
+            }"
+          />
           <div class="text-muted-foreground flex items-center gap-2 text-xs">
-            <span class="shrink-0">已扫描 {{ scannedLabel }} 个</span>
+            <span class="shrink-0">{{ scanSummary }}</span>
             <span class="min-w-0 flex-1 truncate" :title="currentScanDir">
               {{ currentScanDir }}
             </span>
@@ -262,7 +300,7 @@ onMounted(() => {
       </div>
     </div>
 
-    <div class="min-h-0 flex-1 overflow-y-auto scroll-py-2 px-3 pt-2 pb-6">
+    <div class="min-h-0 flex-1 overflow-hidden px-3 pt-2 pb-6">
       <FileResultList
         v-if="hasKeyword && result.entries.length > 0"
         :entries="result.entries"
@@ -276,15 +314,27 @@ onMounted(() => {
 
       <div v-else class="empty-state text-muted-foreground h-full px-6">
         <template v-if="state.roots.length === 0">
-          <span class="empty-state-icon"><FolderPlus class="size-6" /></span>
+          <span class="empty-state-icon"><HardDrive class="size-6" /></span>
           <div class="flex flex-col gap-1">
-            <p class="text-foreground text-sm font-semibold">还没有搜索目录</p>
-            <p class="text-sm">添加目录后即可快速检索本地文件</p>
+            <p class="text-foreground text-sm font-semibold">
+              未检测到可索引的本地磁盘
+            </p>
+            <p class="text-sm">请确认磁盘已挂载，稍后会自动重试</p>
           </div>
-          <Button size="sm" @click="handleAddRoots">
-            <FolderPlus data-icon="inline-start" />
-            添加目录
-          </Button>
+        </template>
+
+        <template v-else-if="state.scanning && !hasKeyword">
+          <span class="empty-state-icon">
+            <RefreshCw class="size-6 animate-spin motion-reduce:animate-none" />
+          </span>
+          <div class="flex flex-col gap-1">
+            <p class="text-foreground text-sm font-semibold">
+              {{ scanPhaseLabel }}
+            </p>
+            <p class="text-sm">
+              {{ scanSummary }}，扫描过程中也可以直接搜索
+            </p>
+          </div>
         </template>
 
         <template v-else-if="hasKeyword">

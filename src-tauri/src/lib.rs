@@ -173,12 +173,13 @@ pub fn run() {
             modules::news::news_set_platforms,
             modules::files::files_get_state,
             modules::files::files_search,
-            modules::files::files_add_roots,
-            modules::files::files_remove_root,
             modules::files::files_rescan,
             modules::files::files_preview,
             modules::files::files_open,
             modules::files::files_reveal,
+            modules::files::files_service_status,
+            modules::files::files_install_service,
+            modules::files::files_uninstall_service,
             modules::sites::quick_sites_list,
             modules::sites::quick_sites_create,
             modules::sites::quick_sites_update,
@@ -227,7 +228,7 @@ pub fn run() {
             let market = Arc::new(MarketService::new(database.clone()));
             let gold = Arc::new(GoldService::new(database.clone()));
             let weather = Arc::new(WeatherService::new(database.clone()));
-            let files = Arc::new(FileService::new(database.clone()));
+            let files = Arc::new(FileService::new(database.clone(), &storage_dir));
             let devices = Arc::new(DeviceService::new());
             let update = Arc::new(UpdateService::new(app.package_info().version.to_string()));
             let sites = QuickSiteStore::new(database.clone());
@@ -311,7 +312,7 @@ pub fn run() {
                     service.refresh(&handle).await;
                 });
             }
-            file_service.start_if_stale(app.handle().clone());
+            file_service.startup(app.handle().clone());
             update::start_auto_check(app.handle().clone(), update);
             Ok(())
         })

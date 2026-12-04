@@ -4,9 +4,9 @@
   "version": "3.0.1",
   "identifier": "com.bigcleverxu.reminder",
   "build": {
-    "beforeDevCommand": "pnpm dev",
+    "beforeDevCommand": "node scripts/prepare-index-service.mjs --debug && pnpm dev",
     "devUrl": "http://localhost:1420",
-    "beforeBuildCommand": "pnpm run clean && pnpm build",
+    "beforeBuildCommand": "pnpm run clean && node scripts/prepare-index-service.mjs && pnpm build",
     "frontendDist": "../dist"
   },
   "app": {

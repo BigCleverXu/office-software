@@ -6,7 +6,7 @@ use std::path::{Path, PathBuf};
 use crate::models::{normalize_alarm_value, normalize_market_item, normalize_market_settings};
 use parking_lot::{Mutex, MutexGuard};
 
-pub const SCHEMA_VERSION: i64 = 13;
+pub const SCHEMA_VERSION: i64 = 14;
 
 const NOTES_TABLE_SQL: &str = r#"
 CREATE TABLE IF NOT EXISTS notes (
@@ -38,24 +38,6 @@ CREATE TABLE IF NOT EXISTS holiday_cache (
   payload    TEXT NOT NULL,
   fetched_at INTEGER NOT NULL
 );
-"#;
-
-const FILE_INDEX_TABLE_SQL: &str = r#"
-CREATE TABLE IF NOT EXISTS file_index (
-  path        TEXT PRIMARY KEY,
-  root        TEXT NOT NULL,
-  name        TEXT NOT NULL,
-  name_lower  TEXT NOT NULL,
-  dir         TEXT NOT NULL,
-  extension   TEXT NOT NULL DEFAULT '',
-  kind        TEXT NOT NULL,
-  size        INTEGER NOT NULL DEFAULT 0,
-  modified_at INTEGER NOT NULL DEFAULT 0,
-  run_token   INTEGER NOT NULL DEFAULT 0
-);
-CREATE INDEX IF NOT EXISTS idx_file_index_name ON file_index(name_lower);
-CREATE INDEX IF NOT EXISTS idx_file_index_kind ON file_index(kind);
-CREATE INDEX IF NOT EXISTS idx_file_index_root ON file_index(root);
 "#;
 
 const QUICK_SITES_TABLE_SQL: &str = r#"
@@ -272,9 +254,6 @@ impl Db {
             tx.execute_batch(COUNTDOWNS_TABLE_SQL)?;
             tx.execute_batch(HOLIDAY_CACHE_TABLE_SQL)?;
         }
-        if version < 4 {
-            tx.execute_batch(FILE_INDEX_TABLE_SQL)?;
-        }
         if (2..5).contains(&version) {
             tx.execute_batch("ALTER TABLE notes ADD COLUMN category TEXT NOT NULL DEFAULT ''")?;
         }
@@ -336,6 +315,10 @@ impl Db {
         }
         if version < 13 {
             tx.execute_batch(MARKET_ALERTS_TABLE_SQL)?;
+        }
+        if version < 14 {
+            // v14：文件索引迁移到内存快照，删除旧的 SQLite 索引表释放空间
+            tx.execute_batch("DROP TABLE IF EXISTS file_index;")?;
         }
         tx.pragma_update(None, "user_version", SCHEMA_VERSION)?;
         tx.commit()?;
@@ -566,7 +549,6 @@ mod tests {
             "notes",
             "countdowns",
             "holiday_cache",
-            "file_index",
             "quick_sites",
             "quick_site_groups",
             "gold_holding",
