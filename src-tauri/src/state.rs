@@ -10,6 +10,7 @@ use crate::modules::news::NewsStore;
 use crate::modules::notes::NoteStore;
 use crate::modules::settings::SettingsStore;
 use crate::modules::sites::{QuickSiteGroupStore, QuickSiteStore};
+use crate::modules::tasks::TaskService;
 use crate::modules::update::UpdateService;
 use crate::modules::water::WaterStore;
 use crate::modules::weather::WeatherService;
@@ -38,6 +39,7 @@ pub struct AppState {
     pub sites: QuickSiteStore,
     pub site_groups: QuickSiteGroupStore,
     pub devices: Arc<DeviceService>,
+    pub tasks: Arc<TaskService>,
     pub update: Arc<UpdateService>,
 }
 

@@ -21,13 +21,38 @@ impl SnapshotStore {
     }
 
     pub fn load(&self) -> Option<FilesIndex> {
+        let started = std::time::Instant::now();
         let bytes = std::fs::read(self.file_path()).ok()?;
-        let decoded = zstd::decode_all(bytes.as_slice()).ok()?;
-        let snapshot: IndexSnapshot = bincode::deserialize(&decoded).ok()?;
+        let compressed_size = bytes.len();
+        let decoded = match zstd::decode_all(bytes.as_slice()) {
+            Ok(decoded) => decoded,
+            Err(error) => {
+                eprintln!("[files] 快照解压失败: {error}");
+                return None;
+            }
+        };
+        let snapshot: IndexSnapshot = match bincode::deserialize(&decoded) {
+            Ok(snapshot) => snapshot,
+            Err(error) => {
+                eprintln!("[files] 快照反序列化失败: {error}");
+                return None;
+            }
+        };
         if snapshot.version != INDEX_VERSION {
+            eprintln!(
+                "[files] 快照版本不匹配（{} != {}），丢弃并重建",
+                snapshot.version, INDEX_VERSION
+            );
             return None;
         }
-        FilesIndex::from_snapshot(snapshot)
+        let index = FilesIndex::from_snapshot(snapshot)?;
+        eprintln!(
+            "[files] 快照加载完成：bytes={} entries={} 耗时={:?}",
+            compressed_size,
+            index.len(),
+            started.elapsed()
+        );
+        Some(index)
     }
 
     pub fn save(&self, index: &FilesIndex, saved_at: i64) -> Result<(), String> {
@@ -36,17 +61,30 @@ impl SnapshotStore {
 
     /// 保存已克隆的快照（可在索引锁外执行压缩与写盘）。
     pub fn save_snapshot(&self, snapshot: &IndexSnapshot) -> Result<(), String> {
+        let started = std::time::Instant::now();
         let encoded = bincode::serialize(snapshot).map_err(|error| error.to_string())?;
-        let compressed = zstd::encode_all(encoded.as_slice(), 3).map_err(|error| error.to_string())?;
+        // 索引数据以整数/短字符串为主，级别 1 即可获得大部分压缩收益，
+        // 显著缩短全量重写耗时。
+        let compressed =
+            zstd::encode_all(encoded.as_slice(), 1).map_err(|error| error.to_string())?;
+        let compressed_size = compressed.len();
         std::fs::create_dir_all(&self.dir).map_err(|error| error.to_string())?;
         let target = self.file_path();
         let temp = self.dir.join(format!("{}.tmp", SNAPSHOT_FILE));
         {
             let mut file = std::fs::File::create(&temp).map_err(|error| error.to_string())?;
-            file.write_all(&compressed).map_err(|error| error.to_string())?;
+            file.write_all(&compressed)
+                .map_err(|error| error.to_string())?;
             file.sync_all().map_err(|error| error.to_string())?;
         }
-        replace_file(&temp, &target)
+        replace_file(&temp, &target)?;
+        eprintln!(
+            "[files] 快照保存完成：bytes={} entries={} 耗时={:?}",
+            compressed_size,
+            snapshot.entries.len(),
+            started.elapsed()
+        );
+        Ok(())
     }
 }
 
@@ -80,6 +118,19 @@ mod tests {
         assert_eq!(loaded.len(), 2);
         assert_eq!(loaded.saved_at, Some(42));
         assert!(loaded.find_path("/tmp/root/docs/readme.md").is_some());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn stale_version_snapshot_is_not_loaded() {
+        let dir = std::env::temp_dir().join(format!("rfidx-test-old-{}", std::process::id()));
+        let store = SnapshotStore::new(dir.clone());
+        let mut index = FilesIndex::new();
+        index.set_roots(&["/tmp/root".to_string()]);
+        let mut snapshot = index.to_snapshot(7);
+        snapshot.version = INDEX_VERSION.saturating_sub(1);
+        store.save_snapshot(&snapshot).unwrap();
+        assert!(store.load().is_none(), "旧版本快照应被丢弃");
         let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -4,40 +4,40 @@
 
 桌面端效率工具：把「定时提醒、日历、喝水、行情、积存金、天气、热点新闻、便签、文件搜索、设备调节、网站快捷打开、单机小游戏」收进一个常驻托盘的小窗口。
 
-本项目是 `/Users/jackxu/Desktop/code/vue/office-software`（Electron 39 + Vue 3，v2.11.6）的 Rust 复刻版：
-
 - **后端全部由 Rust 实现**（Tauri 2），负责 SQLite、调度器、HTTP 取数、文件扫描、系统通知、托盘、更新与设备控制。
 - **前端复用原 Vue 3 渲染层**（组件、composables、Tailwind/shadcn 样式、小游戏），通过 `src/renderer/src/bridge` 将原 `window.api` 映射到 Tauri 命令与事件，视觉与交互保持一致。
 - **直接复用原 SQLite 数据库**（schema v14），首次启动优先读取 Electron 旧 userData 下的 `office-software.db`，原有提醒、便签、自选股、喝水记录等数据无需迁移。
 
 ## 功能模块
 
-| 模块 | 说明 |
-| --- | --- |
-| 提醒 | 设定时间与重复规则，到点弹出系统通知 |
-| 日历 | 月历含农历、节气与休班标记，支持倒计日、节假日大全与喝水记录同步 |
-| 喝水 | 长按水杯记录饮水，自定义单杯容量，统计今日杯数与总量，一键同步到应用日历 |
-| 行情 | A 股与美股指数、自选股行情与持仓盈亏，可设价格提醒，交易时段自动刷新，休市自动暂停 |
-| 积存金 | 参考上金所 Au99.99 与伦敦金金价，记录持有克数与成本，实时查看今日 / 累计盈亏 |
-| 天气 | 实时天气、24 小时温度与降水曲线、7 天预报，常用城市快速切换 |
-| 热点 | 聚合 22 个平台的热点新闻，可自选订阅哪些平台 |
-| 便签 | 本地记录、分类管理、批量整理、置顶与检索 |
-| 搜索 | 启动后自动扫描本机全部本地磁盘并常驻内存索引，百万级文件毫秒级出结果；Windows 首次启动自动安装 NTFS 索引服务（一次管理员授权），按类型筛选，图片 / 音视频 / 文本可直接预览 |
-| 设备 | 扫描已连接的蓝牙 / 2.4G 无线 / USB 外设，按电量分级提示；统一调节系统音量与鼠标指针速度 |
-| 网站 | 常用网站快捷打开，一个站点可同时指定多个浏览器 / 角色并一次全部打开；支持编组批量启动 |
-| 游戏 | 纯单机小游戏：像素风「恐龙快跑」与「管道鸟」 |
-| 设置 | 分类管理开机自启、主题、模块显示、数据目录与备份、检查更新 |
+| 模块   | 说明                                                                                                                                                                                        |
+| ------ | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 提醒   | 设定时间与重复规则，到点弹出系统通知                                                                                                                                                        |
+| 日历   | 月历含农历、节气与休班标记，支持倒计日、节假日大全与喝水记录同步                                                                                                                            |
+| 喝水   | 长按水杯记录饮水，自定义单杯容量，统计今日杯数与总量，一键同步到应用日历                                                                                                                    |
+| 行情   | A 股与美股指数、自选股行情与持仓盈亏，可设价格提醒，交易时段自动刷新，休市自动暂停                                                                                                          |
+| 积存金 | 参考上金所 Au99.99 与伦敦金金价，记录持有克数与成本，实时查看今日 / 累计盈亏                                                                                                                |
+| 天气   | 实时天气、24 小时温度与降水曲线、7 天预报，常用城市快速切换                                                                                                                                 |
+| 热点   | 聚合 22 个平台的热点新闻，可自选订阅哪些平台                                                                                                                                                |
+| 便签   | 本地记录、分类管理、批量整理、置顶与检索                                                                                                                                                    |
+| 搜索   | 启动后自动扫描本机全部本地磁盘并常驻内存索引，百万级文件毫秒级出结果；不设固定索引条数上限，超软阈值仅提示；空格 / Enter 即时预览，Windows 首次启动自动安装 NTFS 索引服务（一次管理员授权） |
+| 设备   | 查看系统 / 主板 / CPU / 内存 / 磁盘信息与外接设备清单；按蓝牙 / USB / 2.4G 分组展示连接方式与电量                                                                                           |
+| 网站   | 常用网站快捷打开，一个站点可同时指定多个浏览器 / 角色并一次全部打开；支持编组批量启动                                                                                                       |
+| 游戏   | 纯单机小游戏：像素风「恐龙快跑」与「管道鸟」                                                                                                                                                |
+| 设置   | 分类管理开机自启、主题、模块显示、数据目录与备份、检查更新                                                                                                                                  |
+
+设备模块数据源：macOS 使用 `system_profiler` / `ioreg` 采集硬件与蓝牙电量；macOS 暂时禁用 Logitech HID++ 2.4G 扫描（hidapi/IOHIDManager 在后台线程会触发 SIGTRAP 闪退，改由独立方案验证后再恢复），Windows 使用 `sysinfo` / WMI / SetupAPI（PowerShell 兜底）与 BLE GATT / HID++。2.4G 连接属于启发式识别，界面会以「推断」标注；macOS 下 2.4G 设备电量暂不可用。
 
 ## 技术栈
 
-| 类别 | 选型 |
-| --- | --- |
-| 应用框架 | Tauri 2（Rust 后端 + 系统 WebView） |
-| 后端 | Rust stable、tokio、reqwest、rusqlite（bundled）、serde、chrono / chrono-tz、encoding_rs、walkdir、rayon、tracing |
-| 前端 | Vue 3.5 + TypeScript + Tailwind CSS 4 + shadcn-vue（reka-ui） + lucide-vue-next + VueUse + lunar-typescript + dayjs |
-| 构建 | Vite 7 + @tauri-apps/cli 2 |
-| 测试 | Vitest（前端纯函数/composables）+ cargo test（Rust） |
-| 存储 | SQLite，schema v14，复用 `office-software.db` |
+| 类别     | 选型                                                                                                                                                                                         |
+| -------- | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| 应用框架 | Tauri 2（Rust 后端 + 系统 WebView）                                                                                                                                                          |
+| 后端     | Rust stable ≥ 1.95、tokio、reqwest、rusqlite（bundled）、serde、chrono / chrono-tz、encoding_rs、walkdir、rayon、tracing、sysinfo / os_info、wmi（Windows）、hidapi、btleplug（Windows BLE） |
+| 前端     | Vue 3.5 + TypeScript + Tailwind CSS 4 + shadcn-vue（reka-ui） + lucide-vue-next + VueUse + lunar-typescript + dayjs                                                                          |
+| 构建     | Vite 7 + @tauri-apps/cli 2                                                                                                                                                                   |
+| 测试     | Vitest（前端纯函数/composables）+ cargo test（Rust）                                                                                                                                         |
+| 存储     | SQLite，schema v14，复用 `office-software.db`                                                                                                                                                |
 
 ## 目录结构
 
@@ -66,7 +66,7 @@ office-software/
 ## 环境要求
 
 - Node.js ≥ 22、pnpm 10
-- Rust stable（`rustup` 安装）与 Cargo
+- Rust stable ≥ 1.95（`rustup` 安装）与 Cargo
 - macOS：Xcode Command Line Tools（`xcode-select --install`）
 - Windows：WebView2 Runtime（Windows 10/11 通常已内置）
 - Linux：WebKitGTK 等 Tauri 运行依赖

@@ -24,7 +24,51 @@ import { formatBytes, formatModifiedAt } from '@/lib/file-format'
 
 const open = defineModel<boolean>('open', { default: false })
 
-const props = defineProps<{ path: string }>()
+const props = defineProps<{
+  path: string
+  /** 搜索结果中的元数据：打开瞬间渲染头部，内容区独立加载 */
+  entry?: FileEntry | null
+}>()
+
+/** 成功预览缓存：key 为 path|size|modifiedAt，最多 20 条，TTL 60 秒 */
+interface CachedPreview {
+  entry: FileEntry | null
+  preview: FilePreview
+  storedAt: number
+}
+
+const PREVIEW_CACHE_LIMIT = 20
+const PREVIEW_CACHE_TTL_MS = 60_000
+/** 模块级缓存：弹窗关闭不清空，按写入顺序淘汰最早的条目 */
+const previewCache = new Map<string, CachedPreview>()
+
+const cacheKeyOf = (path: string, entry: FileEntry | null): string =>
+  entry ? `${path}|${entry.size}|${entry.modifiedAt}` : path
+
+const readCachedPreview = (key: string): CachedPreview | null => {
+  const hit = previewCache.get(key)
+  if (!hit) return null
+  if (Date.now() - hit.storedAt > PREVIEW_CACHE_TTL_MS) {
+    previewCache.delete(key)
+    return null
+  }
+  return hit
+}
+
+const writeCachedPreview = (
+  key: string,
+  entry: FileEntry | null,
+  preview: FilePreview
+): void => {
+  previewCache.delete(key)
+  if (previewCache.size >= PREVIEW_CACHE_LIMIT) {
+    const oldest = previewCache.keys().next().value
+    if (oldest !== undefined) {
+      previewCache.delete(oldest)
+    }
+  }
+  previewCache.set(key, { entry, preview, storedAt: Date.now() })
+}
 
 const loading = ref(false)
 const error = ref('')
@@ -92,16 +136,31 @@ const resetState = (): void => {
   preview.value = null
 }
 
+/** 打开时的请求键：与缓存 key 一致，元数据变化才重新加载 */
+const requestKey = computed<string>(() => cacheKeyOf(props.path, props.entry ?? null))
+
 const load = async (): Promise<void> => {
   const current = ++requestId
+  const seed = props.entry ?? null
   error.value = ''
   hint.value = ''
   mediaError.value = false
-  entry.value = null
   preview.value = null
+  // 先保留传入的元数据，头部立即渲染；仅内容区显示加载态
+  entry.value = seed
 
   if (!props.path) {
     error.value = '无法预览该文件'
+    loading.value = false
+    return
+  }
+
+  const key = cacheKeyOf(props.path, seed)
+  const cached = readCachedPreview(key)
+  if (cached) {
+    entry.value = cached.entry ?? seed
+    preview.value = cached.preview
+    loading.value = false
     return
   }
 
@@ -109,12 +168,16 @@ const load = async (): Promise<void> => {
   try {
     const result = await window.api.files.preview(props.path)
     if (current !== requestId) return
-    entry.value = result.entry ?? null
+    // 后端返回的元数据更准确，覆盖传入值；缺失时保留种子元数据
+    if (result.entry) {
+      entry.value = result.entry
+    }
     if (!result.ok || !result.preview) {
       error.value = result.error ?? ''
       return
     }
     preview.value = result.preview
+    writeCachedPreview(key, entry.value, result.preview)
   } catch {
     if (current !== requestId) return
     error.value = ''
@@ -125,7 +188,7 @@ const load = async (): Promise<void> => {
   }
 }
 
-watch([open, () => props.path], ([isOpen]) => {
+watch([open, requestKey], ([isOpen]) => {
   if (isOpen) {
     void load()
     return
@@ -208,6 +271,7 @@ const handleReveal = async (): Promise<void> => {
             <img
               :src="preview.url"
               alt="文件预览"
+              decoding="async"
               class="max-h-[60vh] w-auto object-contain"
               @error="handleMediaError"
             />

@@ -32,9 +32,12 @@ fn contains_ci(haystack: &[u8], needle: &[u8]) -> bool {
     if needle.len() > haystack.len() {
         return false;
     }
-    haystack
-        .windows(needle.len())
-        .any(|window| window.iter().zip(needle.iter()).all(|(left, right)| to_ascii_lower(*left) == to_ascii_lower(*right)))
+    haystack.windows(needle.len()).any(|window| {
+        window
+            .iter()
+            .zip(needle.iter())
+            .all(|(left, right)| to_ascii_lower(*left) == to_ascii_lower(*right))
+    })
 }
 
 fn starts_with_ci(haystack: &[u8], needle: &[u8]) -> bool {
@@ -54,7 +57,10 @@ pub fn kind_filter_index(kind: Option<&str>) -> Option<u8> {
     if kind == "all" {
         return None;
     }
-    FILE_KINDS.iter().position(|item| *item == kind).map(|index| index as u8)
+    FILE_KINDS
+        .iter()
+        .position(|item| *item == kind)
+        .map(|index| index as u8)
 }
 
 /// 执行一次查询；空关键词返回空结果。

@@ -8,6 +8,8 @@ use std::time::Duration;
 
 use notify::{recommended_watcher, RecursiveMode, Watcher};
 
+use super::walk::should_skip_path;
+
 const DEBOUNCE_MS: u64 = 500;
 const MAX_BATCH: usize = 1024;
 
@@ -38,6 +40,11 @@ pub fn start(
                     for path in event.paths {
                         if pending.len() >= MAX_BATCH {
                             break;
+                        }
+                        // macOS APFS firmlink 重复路径：与遍历共用同一跳过规则，
+                        // 避免 `/System/Volumes/Data/...` 事件把重复条目写回索引。
+                        if should_skip_path(&path) {
+                            continue;
                         }
                         pending.insert(path);
                     }

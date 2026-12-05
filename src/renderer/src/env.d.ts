@@ -13,6 +13,7 @@ import type { WeatherApi } from '@shared/weather'
 import type { FileSearchApi } from '@shared/files'
 import type { QuickSiteApi } from '@shared/quick-sites'
 import type { DeviceApi } from '@shared/devices'
+import type { TaskApi } from '@shared/tasks'
 import type { AppTheme } from '@shared/settings'
 
 declare global {
@@ -30,6 +31,7 @@ declare global {
     files: FileSearchApi
     quickSites: QuickSiteApi
     devices: DeviceApi
+    tasks: TaskApi
   }
 
   interface AppBootstrap {

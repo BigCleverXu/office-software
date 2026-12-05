@@ -2,6 +2,7 @@
 
 import type { Component } from 'vue'
 import {
+  Activity,
   AlarmClock,
   CalendarDays,
   CloudSun,
@@ -26,6 +27,7 @@ import MarketPanel from '@/components/MarketPanel.vue'
 import NewsPanel from '@/components/NewsPanel.vue'
 import NotesPanel from '@/components/NotesPanel.vue'
 import QuickSitePanel from '@/components/QuickSitePanel.vue'
+import TasksPanel from '@/components/TasksPanel.vue'
 import WaterPanel from '@/components/WaterPanel.vue'
 import WeatherPanel from '@/components/WeatherPanel.vue'
 
@@ -111,9 +113,16 @@ export const MODULES: ModuleMeta[] = [
   {
     id: 'devices',
     label: '设备',
-    description: '查看外设电量，调节系统音量与指针速度',
+    description: '查看已连接设备的电量状态',
     icon: MonitorSmartphone,
     component: DevicesPanel
+  },
+  {
+    id: 'tasks',
+    label: '任务',
+    description: '查看进程、性能与系统资源占用',
+    icon: Activity,
+    component: TasksPanel
   },
   {
     id: 'sites',

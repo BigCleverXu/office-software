@@ -1,119 +1,58 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, onUnmounted, ref, watch } from 'vue'
 import { useElementVisibility } from '@vueuse/core'
+import { AlertCircle, BatteryWarning, MonitorOff, RefreshCw, X } from 'lucide-vue-next'
 import {
-  AlertCircle,
-  MonitorOff,
-  RefreshCw,
-  RotateCcw,
-  Usb,
-  X
-} from 'lucide-vue-next'
-import {
-  DEVICE_WARNING_MAC_POINTER,
-  DEVICE_WARNING_MAC_VOLUME,
+  batteryDevicesOf,
+  DEVICE_REFRESH_INTERVAL_MS,
   DEVICE_WARNING_UNSUPPORTED
 } from '@shared/devices'
-import DeviceBatteryCard from '@/components/DeviceBatteryCard.vue'
-import DeviceSettingsSection from '@/components/DeviceSettingsSection.vue'
+import DevicePeripheralCard from '@/components/DevicePeripheralCard.vue'
 import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
-import { confirm } from '@/composables/useConfirm'
 import { useDevices } from '@/composables/useDevices'
 
-const {
-  snapshot,
-  refreshing,
-  lastError,
-  setVisible,
-  refresh,
-  setMasterVolume,
-  setOutputVolume,
-  setMuted,
-  setPointerSpeed,
-  reset
-} = useDevices()
+const { snapshot, loaded, refreshing, lastError, setVisible, refresh } =
+  useDevices()
 
 /** 根节点用于可见性检测：面板常驻挂载，只能靠可见性控制轮询 */
 const rootRef = ref<HTMLElement | null>(null)
 const visible = useElementVisibility(rootRef)
 
-/** 面板常驻挂载（v-show），只在真正可见时才触发扫描与轮询 */
+/** 面板常驻挂载（v-show），可见性变化交由 composable 启停轮询 */
 watch(
   visible,
   (value) => {
     setVisible(value)
-    if (value) {
-      void refresh()
-    }
   },
-  { immediate: true }
+  { immediate: true, flush: 'post' }
 )
 
-/** 写操作进行中，用于禁用调节控件 */
-const saving = ref(false)
-
-const submit = async (action: () => Promise<boolean>): Promise<void> => {
-  saving.value = true
-  try {
-    await action()
-  } finally {
-    saving.value = false
-  }
-}
+/** 卸载时显式停止轮询，避免定时器读取已销毁组件的状态 */
+onUnmounted(() => {
+  setVisible(false)
+})
 
 const handleRefresh = (): void => {
   void refresh()
-}
-
-const handleMaster = (value: number): void => {
-  void submit(() => setMasterVolume(value))
-}
-
-const handleOutput = (id: string, value: number): void => {
-  void submit(() => setOutputVolume(id, value))
-}
-
-const handleMute = (muted: boolean): void => {
-  void submit(() => setMuted(muted))
-}
-
-const handlePointer = (value: number): void => {
-  void submit(() => setPointerSpeed(value))
-}
-
-const RESET_DESCRIPTION =
-  '将把系统音量、静音、各输出设备音量与指针速度还原到进入本模块时的状态。'
-
-/** 恢复默认设置：确认后执行，成功再重新拉取一次快照 */
-const handleReset = async (): Promise<void> => {
-  const confirmed = await confirm({
-    title: '恢复默认设置',
-    description: RESET_DESCRIPTION,
-    confirmText: '恢复'
-  })
-  if (!confirmed) {
-    return
-  }
-  saving.value = true
-  try {
-    const ok = await reset()
-    if (ok) {
-      await refresh()
-    }
-  } finally {
-    saving.value = false
-  }
 }
 
 const dismissError = (): void => {
   lastError.value = null
 }
 
+/** 已连接且可上报电量的设备，平铺渲染 */
+const batteryDevices = computed(() =>
+  batteryDevicesOf(snapshot.value.peripherals)
+)
+
 /** 顶部状态文案：刷新优先，其次按快照状态与更新时间组合 */
 const updatedText = computed(() => {
   if (refreshing.value) {
     return '刷新中…'
+  }
+  if (!loaded.value) {
+    return '加载中…'
   }
   const { status, updatedAtLabel } = snapshot.value
   switch (status) {
@@ -128,48 +67,55 @@ const updatedText = computed(() => {
   }
 })
 
-const statusTone = computed(() =>
-  snapshot.value.status === 'failed'
-    ? 'text-destructive'
-    : 'text-muted-foreground'
+const statusTone = computed(() => {
+  switch (snapshot.value.status) {
+    case 'failed':
+      return 'text-destructive'
+    case 'partial':
+      return 'text-amber-600 dark:text-amber-400'
+    default:
+      return 'text-muted-foreground'
+  }
+})
+
+/** 告警条可关闭，但顶部状态行始终保留「部分可用」提示 */
+const warningsDismissed = ref(false)
+
+watch(
+  () => snapshot.value.warnings.join('\n'),
+  () => {
+    warningsDismissed.value = false
+  }
 )
 
-const devices = computed(() => snapshot.value.devices)
-
-const showSkeleton = computed(
-  () => snapshot.value.status === 'loading' && devices.value.length === 0
+const showWarnings = computed(
+  () => snapshot.value.warnings.length > 0 && !warningsDismissed.value
 )
 
-const showEmpty = computed(
-  () => !showSkeleton.value && devices.value.length === 0
-)
-
-/** 平台限制说明已在对应控件旁展示，提示条只保留真正的异常 */
-const INLINE_WARNINGS: readonly string[] = [
-  DEVICE_WARNING_MAC_VOLUME,
-  DEVICE_WARNING_MAC_POINTER
-]
-
-const actionableWarnings = computed(() =>
-  snapshot.value.warnings.filter(
-    (warning) => !INLINE_WARNINGS.includes(warning)
-  )
-)
-
-const visibleWarnings = computed(() => actionableWarnings.value.slice(0, 3))
+const visibleWarnings = computed(() => snapshot.value.warnings.slice(0, 3))
 
 const extraWarningCount = computed(() =>
-  Math.max(0, actionableWarnings.value.length - 3)
+  Math.max(0, snapshot.value.warnings.length - 3)
 )
 
-const audioUnavailable = computed(
+const dismissWarnings = (): void => {
+  warningsDismissed.value = true
+}
+
+const showSkeleton = computed(
   () =>
-    snapshot.value.audio.masterVolume === null &&
-    snapshot.value.audio.outputs.length === 0
+    !loaded.value ||
+    (snapshot.value.status === 'loading' && lastError.value === null)
 )
 
-const FOOTER_TEXT =
-  '数据来源：Windows PnP / CoreAudio 与 macOS system_profiler，电量由设备自身上报。'
+const showFailedEmpty = computed(
+  () =>
+    !showSkeleton.value &&
+    snapshot.value.status === 'failed' &&
+    batteryDevices.value.length === 0
+)
+
+const FOOTER_TEXT = `数据来源：设备自身上报的电量，每 ${DEVICE_REFRESH_INTERVAL_MS / 1000} 秒自动同步。`
 </script>
 
 <template>
@@ -183,33 +129,21 @@ const FOOTER_TEXT =
               {{ updatedText }}
             </span>
           </div>
-          <div class="flex items-center gap-2">
-            <Button
-              variant="outline"
-              size="sm"
-              :disabled="refreshing || !snapshot.supported"
-              aria-label="刷新设备状态"
-              @click="handleRefresh"
-            >
-              <RefreshCw
-                aria-hidden="true"
-                :class="{
-                  'animate-spin motion-reduce:animate-none': refreshing
-                }"
-              />
-              刷新
-            </Button>
-            <Button
-              variant="outline"
-              size="sm"
-              :disabled="saving || !snapshot.supported"
-              aria-label="恢复默认设置"
-              @click="handleReset"
-            >
-              <RotateCcw aria-hidden="true" />
-              恢复默认设置
-            </Button>
-          </div>
+          <Button
+            variant="outline"
+            size="sm"
+            :disabled="refreshing || !snapshot.supported"
+            aria-label="刷新设备电量"
+            @click="handleRefresh"
+          >
+            <RefreshCw
+              aria-hidden="true"
+              :class="{
+                'animate-spin motion-reduce:animate-none': refreshing
+              }"
+            />
+            刷新
+          </Button>
         </div>
 
         <div
@@ -224,7 +158,7 @@ const FOOTER_TEXT =
 
         <template v-else>
           <div
-            v-if="actionableWarnings.length > 0"
+            v-if="showWarnings"
             class="flex flex-wrap items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-2 text-xs text-amber-700 dark:text-amber-300"
           >
             <AlertCircle class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
@@ -240,6 +174,15 @@ const FOOTER_TEXT =
                 等 {{ extraWarningCount }} 项
               </span>
             </div>
+            <Button
+              variant="ghost"
+              size="icon-xs"
+              class="shrink-0"
+              aria-label="关闭告警提示"
+              @click="dismissWarnings"
+            >
+              <X aria-hidden="true" />
+            </Button>
           </div>
 
           <div
@@ -263,26 +206,27 @@ const FOOTER_TEXT =
 
           <div
             v-if="showSkeleton"
-            class="grid gap-3 md:grid-cols-2 xl:grid-cols-3"
+            class="flex flex-col gap-3"
             role="status"
             aria-busy="true"
           >
-            <span class="sr-only">正在加载设备状态</span>
+            <span class="sr-only">正在加载设备电量</span>
             <Card
               v-for="index in 3"
               :key="index"
-              class="skeleton-shimmer h-32"
+              class="skeleton-shimmer h-24"
             />
           </div>
 
-          <section
-            v-else-if="showEmpty"
-            class="bg-card shadow-soft empty-state text-muted-foreground rounded-2xl border border-border/70 px-6 py-16"
+          <div
+            v-else-if="showFailedEmpty"
+            class="bg-card shadow-soft empty-state text-muted-foreground animate-fade-in rounded-2xl border border-border/70 px-6 py-16"
           >
             <span class="empty-state-icon">
-              <Usb class="size-6" aria-hidden="true" />
+              <MonitorOff class="size-6" aria-hidden="true" />
             </span>
-            <p class="text-sm">未发现已连接的外设</p>
+            <p class="text-sm">设备信息读取失败</p>
+            <p class="text-xs">请检查系统权限后重新扫描</p>
             <Button
               variant="outline"
               size="sm"
@@ -292,42 +236,53 @@ const FOOTER_TEXT =
               <RefreshCw aria-hidden="true" />
               重新扫描
             </Button>
-          </section>
-
-          <div v-else class="grid gap-3 md:grid-cols-2 xl:grid-cols-3">
-            <DeviceBatteryCard
-              v-for="device in devices"
-              :key="device.id"
-              :device="device"
-            />
           </div>
 
-          <p
-            v-if="devices.length > 0 && snapshot.hiddenDeviceCount > 0"
-            class="text-muted-foreground text-xs"
+          <section
+            v-else
+            aria-labelledby="device-battery-heading"
+            class="flex flex-col gap-3"
           >
-            另有 {{ snapshot.hiddenDeviceCount }} 个系统内部 / 虚拟设备已隐藏
-          </p>
+            <div class="flex items-baseline justify-between gap-2">
+              <h2 id="device-battery-heading" class="text-sm font-medium">
+                设备电量
+              </h2>
+              <span
+                v-if="batteryDevices.length > 0"
+                class="text-muted-foreground font-mono text-xs tabular-nums"
+              >
+                {{ batteryDevices.length }} 个
+              </span>
+            </div>
 
-          <p
-            v-if="!showSkeleton && audioUnavailable"
-            class="text-muted-foreground rounded-xl border border-dashed px-4 py-2 text-xs"
-          >
-            音频状态不可用
-          </p>
+            <div
+              v-if="batteryDevices.length === 0"
+              class="bg-card shadow-soft empty-state text-muted-foreground rounded-2xl border border-border/70 px-6 py-12"
+            >
+              <span class="empty-state-icon">
+                <BatteryWarning class="size-6" aria-hidden="true" />
+              </span>
+              <p class="text-sm">未发现已连接且可上报电量的设备</p>
+              <p class="text-xs">连接可上报电量的蓝牙外设后会自动识别</p>
+              <Button
+                variant="outline"
+                size="sm"
+                aria-label="重新扫描设备电量"
+                @click="handleRefresh"
+              >
+                <RefreshCw aria-hidden="true" />
+                重新扫描
+              </Button>
+            </div>
 
-          <DeviceSettingsSection
-            v-if="!showSkeleton"
-            :audio="snapshot.audio"
-            :pointer="snapshot.pointer"
-            :platform="snapshot.platform"
-            :busy="saving"
-            @master="handleMaster"
-            @output="handleOutput"
-            @mute="handleMute"
-            @pointer="handlePointer"
-            @reset="handleReset"
-          />
+            <div v-else class="flex flex-col gap-3">
+              <DevicePeripheralCard
+                v-for="(peripheral, index) in batteryDevices"
+                :key="`${peripheral.id}-${peripheral.name}-${index}`"
+                :peripheral="peripheral"
+              />
+            </div>
+          </section>
         </template>
       </div>
     </div>

@@ -12,6 +12,8 @@ use tauri_plugin_dialog::DialogExt;
 const TRANSFER_PROGRESS_EVENT: &str = "settings:transfer-progress";
 const OPERATION_EXPORT: &str = "export";
 const OPERATION_IMPORT: &str = "import";
+/// 一次性迁移标记：存在即表示已为老用户补充过 tasks 模块。
+const TASKS_MODULE_MIGRATION_KEY: &str = "tasks_module_introduced";
 
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -70,17 +72,41 @@ impl SettingsStore {
     }
 
     pub fn get(&self) -> AppSettings {
-        let conn = self.db.conn();
-        let raw: Option<String> = conn
-            .query_row("SELECT value FROM settings WHERE key = 'app'", [], |row| {
+        // 作用域内持有连接，读取后立即释放，避免后续写设置时再次加锁。
+        let raw: Option<String> = {
+            let conn = self.db.conn();
+            conn.query_row("SELECT value FROM settings WHERE key = 'app'", [], |row| {
                 row.get(0)
             })
             .optional()
             .ok()
-            .flatten();
-        match raw.and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok()) {
-            Some(value) => normalize_app_settings(&value),
-            None => AppSettings::default(),
+            .flatten()
+        };
+        let mut settings =
+            match raw.and_then(|text| serde_json::from_str::<serde_json::Value>(&text).ok()) {
+                Some(value) => normalize_app_settings(&value),
+                None => AppSettings::default(),
+            };
+        self.ensure_tasks_module(&mut settings);
+        settings
+    }
+
+    /// 一次性为升级用户补充 `tasks` 模块：写入迁移标记后不再强制显示，
+    /// 尊重用户主动隐藏的选择。
+    fn ensure_tasks_module(&self, settings: &mut AppSettings) {
+        if self.db.read_setting(TASKS_MODULE_MIGRATION_KEY).is_some() {
+            return;
+        }
+        let mut modules = settings.visible_modules.clone();
+        if !modules.iter().any(|id| id == "tasks") {
+            modules.push("tasks".to_string());
+        }
+        settings.visible_modules = normalize_visible_modules(&serde_json::json!(modules));
+        let Ok(text) = serde_json::to_string(settings) else {
+            return;
+        };
+        if self.db.write_setting("app", &text).is_ok() {
+            let _ = self.db.write_setting(TASKS_MODULE_MIGRATION_KEY, "1");
         }
     }
 
@@ -473,5 +499,30 @@ mod tests {
         assert_eq!(value["stage"], "importing");
         assert_eq!(value["percent"], 42);
         assert_eq!(value["message"], "正在导入 notes");
+    }
+
+    #[test]
+    fn tasks_module_migration_runs_only_once() {
+        let store = SettingsStore::new(Arc::new(Db::open_in_memory().unwrap()));
+        store
+            .db
+            .write_setting(
+                "app",
+                &serde_json::json!({
+                    "theme": "dark",
+                    "visibleModules": ["alarms", "market"]
+                })
+                .to_string(),
+            )
+            .unwrap();
+
+        let migrated = store.get();
+        assert!(migrated.visible_modules.iter().any(|id| id == "tasks"));
+        assert!(store.db.read_setting(TASKS_MODULE_MIGRATION_KEY).is_some());
+
+        // 用户主动隐藏 tasks 后，迁移不得再次强制显示。
+        let hidden = store.update(&serde_json::json!({"visibleModules": ["alarms"]}));
+        assert!(!hidden.visible_modules.iter().any(|id| id == "tasks"));
+        assert!(!store.get().visible_modules.iter().any(|id| id == "tasks"));
     }
 }

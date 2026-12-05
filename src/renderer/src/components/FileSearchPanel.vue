@@ -41,6 +41,7 @@ const panelRef = ref<HTMLElement | null>(null)
 
 const previewOpen = ref(false)
 const previewPath = ref('')
+const previewEntry = ref<FileEntry | null>(null)
 const rootsOpen = ref(false)
 const hint = ref('')
 
@@ -102,6 +103,7 @@ const handlePreview = (entry: FileEntry): void => {
     return
   }
   previewPath.value = entry.path
+  previewEntry.value = entry
   previewOpen.value = true
 }
 
@@ -138,6 +140,11 @@ const statusNotice = computed<string>(() => {
   return current.scanError ?? current.serviceError ?? ''
 })
 
+/** 索引规模软阈值提示：非阻断，与错误提示分开渲染 */
+const indexWarning = computed<string>(
+  () => state.value.indexWarning?.trim() ?? ''
+)
+
 const engineLabel = computed<string>(() => {
   if (state.value.scanning) return '正在建立全盘索引'
   return state.value.engine === 'ntfs' ? 'NTFS 快速索引' : '普通遍历'
@@ -168,6 +175,23 @@ const scanSummary = computed<string>(() => {
   return `已处理 ${scannedLabel.value} / 共 ${scanTotalLabel.value}（${scanPercent.value}%）`
 })
 
+/** 焦点在文本输入区域：空格保持普通输入 */
+const isTextEntry = (target: EventTarget | null): boolean => {
+  if (!(target instanceof HTMLElement)) return false
+  if (target.isContentEditable) return true
+  return target.tagName === 'INPUT' || target.tagName === 'TEXTAREA'
+}
+
+/** 焦点在结果行内操作按钮或其他控件：空格交给控件自身处理 */
+const isOtherControl = (target: EventTarget | null): boolean => {
+  if (!(target instanceof Element)) return false
+  if (target.closest('[data-file-action]')) return true
+  const control = target.closest(
+    'button, a[href], select, [role="button"], [role="tab"]'
+  )
+  return control !== null && control.closest('[data-file-row]') === null
+}
+
 const handleKeydown = (event: KeyboardEvent): void => {
   if (overlayOpen.value || event.isComposing) return
   if (!panelRef.value?.offsetParent) return
@@ -178,10 +202,19 @@ const handleKeydown = (event: KeyboardEvent): void => {
     return
   }
 
-  if (event.key !== 'Enter') return
-
   const entry = selectedEntry.value
   if (!entry) return
+
+  // 空格预览：搜索框等输入区域、行内按钮与其他控件不拦截
+  if (event.key === ' ' || event.key === 'Spacebar') {
+    if (isTextEntry(event.target) || isOtherControl(event.target)) return
+    event.preventDefault()
+    handlePreview(entry)
+    return
+  }
+
+  if (event.key !== 'Enter') return
+
   event.preventDefault()
   if (event.ctrlKey || event.metaKey) {
     void handleOpen(entry)
@@ -252,6 +285,13 @@ onMounted(() => {
           class="text-destructive bg-destructive/5 rounded-md px-3 py-1.5 text-xs"
         >
           {{ statusNotice }}
+        </p>
+
+        <p
+          v-if="indexWarning"
+          class="rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-1.5 text-xs text-amber-700 dark:text-amber-300"
+        >
+          {{ indexWarning }}
         </p>
 
         <p v-if="loading" class="text-muted-foreground text-xs">搜索中…</p>
@@ -354,14 +394,18 @@ onMounted(() => {
               输入文件名或文件夹名开始搜索
             </p>
             <p class="text-sm">
-              支持按类型筛选，Enter 预览或打开文件夹，Ctrl+Enter 打开
+              支持按类型筛选，空格或 Enter 预览，Ctrl/Cmd+Enter 打开
             </p>
           </div>
         </template>
       </div>
     </div>
 
-    <FilePreviewDialog v-model:open="previewOpen" :path="previewPath" />
+    <FilePreviewDialog
+      v-model:open="previewOpen"
+      :path="previewPath"
+      :entry="previewEntry"
+    />
     <FileRootsDialog v-model:open="rootsOpen" />
   </div>
 </template>

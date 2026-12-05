@@ -71,10 +71,16 @@ import type {
   QuickSiteSaveResult
 } from '@shared/quick-sites'
 import type {
-  DeviceActionResult,
   DeviceApi,
+  DeviceRefreshScope,
   DeviceState
 } from '@shared/devices'
+import type {
+  TaskActionResult,
+  TaskApi,
+  TaskRefreshScope,
+  TaskState
+} from '@shared/tasks'
 
 /** 启动引导数据（由 Rust initialization_script 注入） */
 const bootstrap = window.__APP_BOOTSTRAP__ ?? {
@@ -295,17 +301,21 @@ const quickSites: QuickSiteApi = {
 
 const devices: DeviceApi = {
   getState: () => call<DeviceState>('devices_get_state'),
-  refresh: () => call<DeviceState>('devices_refresh'),
-  setMasterVolume: (volume: number) =>
-    call<DeviceActionResult>('devices_set_master_volume', { volume }),
-  setOutputVolume: (id: string, volume: number) =>
-    call<DeviceActionResult>('devices_set_output_volume', { id, volume }),
-  setMuted: (muted: boolean) =>
-    call<DeviceActionResult>('devices_set_muted', { muted }),
-  setPointerSpeed: (speed: number) =>
-    call<DeviceActionResult>('devices_set_pointer_speed', { speed }),
-  reset: () => call<DeviceActionResult>('devices_reset'),
+  refresh: (scope: DeviceRefreshScope = 'full') =>
+    call<DeviceState>('devices_refresh', { scope }),
   onStateChanged: (callback) => subscribe('devices:state-changed', callback)
+}
+
+const tasks: TaskApi = {
+  getState: () => call<TaskState>('tasks_get_state'),
+  refresh: (scope: TaskRefreshScope = 'all') =>
+    call<TaskState>('tasks_refresh', { scope }),
+  killProcess: (pid: number, startTime: number) =>
+    call<TaskActionResult>('tasks_kill_process', { pid, startTime }),
+  killProcessTree: (pid: number, startTime: number) =>
+    call<TaskActionResult>('tasks_kill_process_tree', { pid, startTime }),
+  revealPath: (path: string) => call<void>('tasks_reveal_path', { path }),
+  onStateChanged: (callback) => subscribe('tasks:state-changed', callback)
 }
 
 /** 安装 window.api；重复调用保持幂等 */
@@ -323,6 +333,7 @@ export function installBridge(): void {
     weather,
     files,
     quickSites,
-    devices
+    devices,
+    tasks
   }
 }

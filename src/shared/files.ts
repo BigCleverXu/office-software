@@ -277,8 +277,10 @@ export interface FileSearchState {
   engine?: 'ntfs' | 'walker'
   /** 服务不可用 / 安装失败原因 */
   serviceError?: string
-  /** 扫描异常（磁盘不可读、条目超限等） */
+  /** 扫描异常（磁盘不可读等） */
   scanError?: string
+  /** 索引规模软阈值提示（非阻断）；null / 缺失表示无提示 */
+  indexWarning?: string | null
   /** 是否拒绝过管理员授权 */
   serviceDeclined: boolean
 }

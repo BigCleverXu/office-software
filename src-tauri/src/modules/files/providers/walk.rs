@@ -15,9 +15,30 @@ pub fn should_skip_dir(name: &str) -> bool {
     matches!(name, "$RECYCLE.BIN" | "System Volume Information")
 }
 
+/// macOS APFS firmlink 重复路径：跳过 `/System/Volumes` 整棵子树，
+/// 避免同一文件同时以 `/Users/...` 与 `/System/Volumes/Data/Users/...` 收录。
+/// 其他平台没有该路径结构，恒返回 false。
+///
+/// 遍历、计数、增量扫描与监听共用该判定，保证四处规则一致。
+pub fn should_skip_path(path: &Path) -> bool {
+    #[cfg(target_os = "macos")]
+    {
+        let text = path.to_string_lossy();
+        text == "/System/Volumes" || text.starts_with("/System/Volumes/")
+    }
+    #[cfg(not(target_os = "macos"))]
+    {
+        let _ = path;
+        false
+    }
+}
+
 fn walk_filter(entry: &walkdir::DirEntry) -> bool {
     if entry.depth() == 0 {
         return true;
+    }
+    if should_skip_path(entry.path()) {
+        return false;
     }
     if entry.file_type().is_symlink() {
         return false;
@@ -110,11 +131,9 @@ pub fn scan_subtree(
 }
 
 /// 统计一个根目录下的条目总数（与索引使用相同跳过规则，只遍历不取元数据）。
-pub fn count_root(
-    root: &str,
-    limit: i64,
-    progress: &mut dyn FnMut(i64),
-) -> Result<i64, String> {
+///
+/// 不再受条目上限约束：计数始终覆盖全部可访问条目。
+pub fn count_root(root: &str, progress: &mut dyn FnMut(i64)) -> Result<i64, String> {
     let root_path = PathBuf::from(root);
     if !root_path.is_dir() {
         return Err(format!("无法读取磁盘 {root}"));
@@ -139,9 +158,6 @@ pub fn count_root(
             std::thread::yield_now();
             std::thread::sleep(Duration::from_millis(1));
         }
-        if count >= limit {
-            break;
-        }
     }
     progress(count);
     Ok(count)
@@ -149,14 +165,13 @@ pub fn count_root(
 
 /// 首次全盘索引：分批写入活动索引，扫描期间即可搜到已索引文件。
 ///
-/// 返回 `(累计条目数, 是否达到上限)`；根目录不可读时返回 Err。
+/// 返回累计条目数；不再因条目上限提前停止。根目录不可读时返回 Err。
 pub fn scan_root_incremental(
     root: &str,
     index: &Arc<RwLock<FilesIndex>>,
     base: i64,
-    limit: usize,
     progress: &mut dyn FnMut(i64, &Path),
-) -> Result<(i64, bool), String> {
+) -> Result<i64, String> {
     let root_path = PathBuf::from(root);
     let root_id = index
         .read()
@@ -169,9 +184,9 @@ pub fn scan_root_incremental(
     let mut dir_ids: HashMap<PathBuf, u32> = HashMap::new();
     dir_ids.insert(root_path.clone(), root_id);
     let mut batch: Vec<(u32, String, bool, u64, u32)> = Vec::new();
-    let mut hit_limit = false;
 
-    let flush = |batch: &mut Vec<(u32, String, bool, u64, u32)>, index: &Arc<RwLock<FilesIndex>>| {
+    let flush = |batch: &mut Vec<(u32, String, bool, u64, u32)>,
+                 index: &Arc<RwLock<FilesIndex>>| {
         if batch.is_empty() {
             return;
         }
@@ -234,10 +249,6 @@ pub fn scan_root_incremental(
             }
         }
         total += 1;
-        if total as usize >= limit {
-            hit_limit = true;
-            break;
-        }
         if total % 500 == 0 {
             progress(total, path);
         }
@@ -248,5 +259,42 @@ pub fn scan_root_incremental(
     }
     flush(&mut batch, index);
     progress(total, &root_path);
-    Ok((total, hit_limit))
+    Ok(total)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn skips_apfs_firmlink_repeat_paths() {
+        #[cfg(target_os = "macos")]
+        {
+            assert!(should_skip_path(Path::new("/System/Volumes")));
+            assert!(should_skip_path(Path::new(
+                "/System/Volumes/Data/Users/demo"
+            )));
+            assert!(!should_skip_path(Path::new("/Users/demo")));
+            assert!(!should_skip_path(Path::new("/System/Library")));
+        }
+        #[cfg(not(target_os = "macos"))]
+        {
+            assert!(!should_skip_path(Path::new(
+                "/System/Volumes/Data/Users/demo"
+            )));
+        }
+    }
+
+    #[test]
+    fn count_root_has_no_upper_bound() {
+        let root = std::env::temp_dir().join(format!("rfidx-count-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&root);
+        std::fs::create_dir_all(&root).unwrap();
+        for index in 0..16 {
+            std::fs::write(root.join(format!("file-{index}.txt")), b"x").unwrap();
+        }
+        let count = count_root(&root.to_string_lossy(), &mut |_| {}).unwrap();
+        assert_eq!(count, 16);
+        let _ = std::fs::remove_dir_all(&root);
+    }
 }

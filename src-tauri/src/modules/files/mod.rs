@@ -21,14 +21,14 @@ mod win_svc;
 use crate::db::Db;
 use crate::modules::settings::{open_with_default, reveal_in_file_manager};
 use crate::state::AppState;
-use index::{mtime_seconds, FilesIndex};
+use index::{mtime_seconds, FilesIndex, IndexSnapshot};
 use parking_lot::{Mutex, RwLock};
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use snapshot::SnapshotStore;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU64, Ordering};
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, Manager, State};
 
@@ -40,9 +40,12 @@ pub const MAX_TEXT_PREVIEW_BYTES: u64 = 204800;
 pub const BINARY_SNIFF_BYTES: u64 = 8192;
 /// 快照超过该时长后在后台重建一次（24 小时）
 pub const REINDEX_INTERVAL_MS: i64 = 86_400_000;
-/// 单次索引条目上限，防止全盘超大时内存失控
-pub const MAX_INDEX_ENTRIES: usize = 5_000_000;
-const SAVE_THROTTLE_MS: i64 = 30_000;
+/// 软阈值：条目数超过后给出非阻断提示，但不再截断索引
+pub const INDEX_WARNING_ENTRIES: usize = 10_000_000;
+/// 软阈值：估算内存超过后给出非阻断提示（约 1.5 GB）
+pub const INDEX_MEMORY_WARNING_BYTES: u64 = 1_500_000_000;
+/// 快照保存最小间隔（2 分钟）；索引未变化时不保存
+const SAVE_THROTTLE_MS: i64 = 120_000;
 const SERVICE_DECLINED_KEY: &str = "files_service_install_declined";
 
 pub const FILE_KINDS: [&str; 8] = [
@@ -101,9 +104,12 @@ pub struct FileSearchState {
     /// 服务不可用 / 安装失败的原因
     #[serde(skip_serializing_if = "Option::is_none")]
     pub service_error: Option<String>,
-    /// 扫描异常（磁盘不可读、条目超限等）
+    /// 扫描异常（磁盘不可读等）
     #[serde(skip_serializing_if = "Option::is_none")]
     pub scan_error: Option<String>,
+    /// 索引规模软阈值提示（非阻断，不截断索引）
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub index_warning: Option<String>,
     /// 用户是否拒绝过 UAC 提权
     pub service_declined: bool,
 }
@@ -229,16 +235,63 @@ fn is_inside(root: &Path, target: &Path) -> bool {
             .unwrap_or(false)
 }
 
-fn scan_error_of(limit_hit: bool, errors: &[String]) -> Option<String> {
-    if limit_hit {
-        Some(format!(
-            "文件过多，已索引前 {} 万个",
-            MAX_INDEX_ENTRIES / 1_000_000
-        ))
-    } else if errors.is_empty() {
+/// 扫描错误只保留真实失败；不再有「文件过多」截断文案。
+fn scan_error_of(errors: &[String]) -> Option<String> {
+    if errors.is_empty() {
         None
     } else {
         Some(errors.join("；"))
+    }
+}
+
+/// 估算索引内存占用（字节）：条目约 32 字节、子节点表约 4 字节/条，加上名字池。
+fn estimate_index_bytes(index: &FilesIndex) -> u64 {
+    index.entries.len() as u64 * 36 + index.names.len() as u64
+}
+
+/// 按软阈值生成非阻断提示；未超阈值返回 None。
+fn index_warning_of(indexed_count: usize, memory_bytes: u64) -> Option<String> {
+    if indexed_count <= INDEX_WARNING_ENTRIES && memory_bytes <= INDEX_MEMORY_WARNING_BYTES {
+        return None;
+    }
+    Some(format!(
+        "当前索引 {} 条，估算占用内存约 {:.1} GB。如设备内存有限，可排除部分磁盘后重建索引；搜索仍可正常使用。",
+        indexed_count,
+        memory_bytes as f64 / 1_073_741_824.0
+    ))
+}
+
+/// 生成待保存快照：walker 模式就地压实墓碑；NTFS 模式条目 id 与 FRN 映射绑定，
+/// 改为生成不含墓碑的副本快照，避免破坏增量监听。
+fn snapshot_for_save(
+    index: &mut FilesIndex,
+    saved_at: i64,
+    compact_in_place: bool,
+) -> IndexSnapshot {
+    index.saved_at = Some(saved_at);
+    // 无墓碑时跳过一次全量 compact，避免全盘扫描后白白重建 500 万条索引。
+    if compact_in_place && index.deleted > 0 {
+        index.compact();
+    }
+    index.to_compacted_snapshot(saved_at)
+}
+
+/// 保存成功时按代际决定是否清除脏标记：保存期间有新变更则保持脏。
+fn clear_dirty_if_unchanged(dirty: &AtomicBool, generation: &AtomicU64, captured: u64) -> bool {
+    if generation.load(Ordering::SeqCst) == captured {
+        dirty.store(false, Ordering::SeqCst);
+        true
+    } else {
+        false
+    }
+}
+
+/// 后台保存结束（含 panic）时释放单飞标记。
+struct SavingGuard(Arc<AtomicBool>);
+
+impl Drop for SavingGuard {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
     }
 }
 
@@ -283,10 +336,18 @@ pub struct FileService {
     scan_current_dir: Arc<Mutex<String>>,
     watcher: Mutex<Option<providers::watch::WatchGuard>>,
     last_save: Arc<Mutex<i64>>,
+    /// 索引是否自上次保存后发生变化
+    dirty: Arc<AtomicBool>,
+    /// 索引变更代际：用于判断保存期间是否又有新变更
+    generation: Arc<AtomicU64>,
+    /// 快照保存单飞标记
+    saving: Arc<AtomicBool>,
+    /// 串行化快照写盘，避免全量扫描的立即保存与后台保存同时写同一文件
+    save_lock: Arc<Mutex<()>>,
     #[cfg(windows)]
     ntfs: Mutex<Option<providers::ntfs::NtfsState>>,
     #[cfg(windows)]
-    ntfs_generation: Arc<std::sync::atomic::AtomicU64>,
+    ntfs_generation: Arc<AtomicU64>,
 }
 
 impl FileService {
@@ -304,10 +365,14 @@ impl FileService {
             scan_current_dir: Arc::new(Mutex::new(String::new())),
             watcher: Mutex::new(None),
             last_save: Arc::new(Mutex::new(0)),
+            dirty: Arc::new(AtomicBool::new(false)),
+            generation: Arc::new(AtomicU64::new(0)),
+            saving: Arc::new(AtomicBool::new(false)),
+            save_lock: Arc::new(Mutex::new(())),
             #[cfg(windows)]
             ntfs: Mutex::new(None),
             #[cfg(windows)]
-            ntfs_generation: Arc::new(std::sync::atomic::AtomicU64::new(0)),
+            ntfs_generation: Arc::new(AtomicU64::new(0)),
         }
     }
 
@@ -337,10 +402,9 @@ impl FileService {
     }
 
     fn set_declined(&self, value: bool) {
-        let _ = self.db.write_setting(
-            SERVICE_DECLINED_KEY,
-            if value { "1" } else { "0" },
-        );
+        let _ = self
+            .db
+            .write_setting(SERVICE_DECLINED_KEY, if value { "1" } else { "0" });
     }
 
     /// 用户点击「重试安装」时清除拒绝标记。
@@ -353,9 +417,10 @@ impl FileService {
     pub fn state(&self) -> FileSearchState {
         let index = self.index.read();
         let runtime = self.runtime.lock();
+        let indexed_count = index.len();
         FileSearchState {
             roots: self.get_roots(),
-            indexed_count: index.len() as i64,
+            indexed_count: indexed_count as i64,
             indexed_at: index.saved_at,
             scanning: self.scanning.load(Ordering::SeqCst),
             scan_scanned: self.scan_scanned.load(Ordering::SeqCst),
@@ -365,6 +430,7 @@ impl FileService {
             engine: Some(runtime.engine.clone()),
             service_error: runtime.service_error.clone(),
             scan_error: runtime.scan_error.clone(),
+            index_warning: index_warning_of(indexed_count, estimate_index_bytes(&index)),
             service_declined: self.declined(),
         }
     }
@@ -390,9 +456,7 @@ impl FileService {
             let mut loaded = false;
             if let Some(loaded_index) = this.store.load() {
                 // 空快照（历史异常写入）视为无效，强制重新扫描
-                if loaded_index.same_roots(&roots)
-                    && (loaded_index.len() > 0 || roots.is_empty())
-                {
+                if loaded_index.same_roots(&roots) && (loaded_index.len() > 0 || roots.is_empty()) {
                     *this.index.write() = loaded_index;
                     loaded = true;
                 }
@@ -403,8 +467,7 @@ impl FileService {
             std::thread::sleep(std::time::Duration::from_millis(800));
             this.ensure_service(&app);
             let mut stale = !loaded
-                || crate::models::now_ms()
-                    - this.index.read().saved_at.unwrap_or(0)
+                || crate::models::now_ms() - this.index.read().saved_at.unwrap_or(0)
                     > REINDEX_INTERVAL_MS;
             #[cfg(windows)]
             {
@@ -582,7 +645,6 @@ impl FileService {
             next.set_roots(&roots);
             let mut total = 0i64;
             let mut used_ntfs = false;
-            let mut limit_hit = false;
             let mut errors: Vec<String> = Vec::new();
             #[cfg(windows)]
             {
@@ -591,7 +653,7 @@ impl FileService {
                         let phase = if count > 0 { "indexing" } else { "counting" };
                         this.emit_progress(&app, scanned, count, phase, dir);
                     };
-                    match providers::ntfs::scan(&mut next, &roots, MAX_INDEX_ENTRIES, &mut progress) {
+                    match providers::ntfs::scan(&mut next, &roots, usize::MAX, &mut progress) {
                         Ok((state, count)) => {
                             if next.len() == 0 {
                                 errors.push("NTFS 索引结果为空，已回退普通遍历".to_string());
@@ -603,7 +665,6 @@ impl FileService {
                                 used_ntfs = true;
                                 total = next.len() as i64;
                                 this.scan_total.store(count as i64, Ordering::SeqCst);
-                                limit_hit = next.len() >= MAX_INDEX_ENTRIES;
                             }
                         }
                         Err(error) => {
@@ -628,10 +689,6 @@ impl FileService {
                         total = scanned;
                         this.emit_progress(&app, scanned, counted, "indexing", dir);
                     });
-                    if total as usize >= MAX_INDEX_ENTRIES {
-                        limit_hit = true;
-                        break;
-                    }
                 }
             }
             // 扫描结果为空时不覆盖旧索引，避免把可用索引替换成空快照。
@@ -643,17 +700,14 @@ impl FileService {
                 return;
             }
             let saved_at = crate::models::now_ms();
-            let snapshot = {
+            {
                 let mut index = this.index.write();
                 *index = next;
                 index.saved_at = Some(saved_at);
-                index.to_snapshot(saved_at)
-            };
-            if let Err(error) = this.store.save_snapshot(&snapshot) {
-                eprintln!("[files] 保存索引快照失败: {error}");
             }
-            *this.last_save.lock() = saved_at;
-            this.runtime.lock().scan_error = scan_error_of(limit_hit, &errors);
+            this.mark_dirty();
+            this.save_snapshot_now(saved_at);
+            this.runtime.lock().scan_error = scan_error_of(&errors);
             this.finish_scan(&app, total);
             this.start_watch(app.clone());
         });
@@ -672,7 +726,7 @@ impl FileService {
         for root in roots {
             let base = total;
             let mut counted = total;
-            match providers::walk::count_root(root, MAX_INDEX_ENTRIES as i64 - total, &mut |count| {
+            match providers::walk::count_root(root, &mut |count| {
                 counted = base + count;
                 self.emit_progress(app, counted, 0, "counting", Path::new(root));
             }) {
@@ -694,26 +748,17 @@ impl FileService {
         }
         let (counted, mut errors) = self.count_totals(app, roots);
         let mut total = 0i64;
-        let mut limit_hit = false;
         for root in roots {
-            let base = total;
             match providers::walk::scan_root_incremental(
                 root,
                 &self.index,
-                base,
-                MAX_INDEX_ENTRIES,
+                total,
                 &mut |scanned, dir| {
                     total = scanned;
                     self.emit_progress(app, scanned, counted, "indexing", dir);
                 },
             ) {
-                Ok((count, hit)) => {
-                    total = count;
-                    if hit {
-                        limit_hit = true;
-                        break;
-                    }
-                }
+                Ok(count) => total = count,
                 Err(error) => errors.push(error),
             }
         }
@@ -726,16 +771,13 @@ impl FileService {
             return;
         }
         let saved_at = crate::models::now_ms();
-        let snapshot = {
+        {
             let mut index = self.index.write();
             index.saved_at = Some(saved_at);
-            index.to_snapshot(saved_at)
-        };
-        if let Err(error) = self.store.save_snapshot(&snapshot) {
-            eprintln!("[files] 保存索引快照失败: {error}");
         }
-        *self.last_save.lock() = saved_at;
-        self.runtime.lock().scan_error = scan_error_of(limit_hit, &errors);
+        self.mark_dirty();
+        self.save_snapshot_now(saved_at);
+        self.runtime.lock().scan_error = scan_error_of(&errors);
         self.finish_scan(app, total);
         self.start_watch(app.clone());
     }
@@ -829,6 +871,7 @@ impl FileService {
             match outcome {
                 providers::ntfs::PollOutcome::Unchanged => {}
                 providers::ntfs::PollOutcome::Changed => {
+                    this.mark_dirty();
                     this.emit_state(&app);
                     this.save_if_due();
                 }
@@ -841,10 +884,11 @@ impl FileService {
     }
 
     /// 应用一批监听事件：存在则更新 / 补齐，不存在则删除子树。
-    fn apply_paths(&self, app: &AppHandle, paths: Vec<PathBuf>) {
+    fn apply_paths(self: &Arc<Self>, app: &AppHandle, paths: Vec<PathBuf>) {
         if paths.is_empty() {
             return;
         }
+        let mut changed = false;
         {
             let mut index = self.index.write();
             for path in paths {
@@ -854,9 +898,16 @@ impl FileService {
                         let existing = index.find_path(&text).is_some();
                         let mtime = mtime_seconds(metadata.modified().ok());
                         index.upsert_path(&text, true, 0, mtime);
+                        changed = true;
                         if !existing {
+                            // 目录补齐：新增目录时把整棵子树写进索引。
                             let mut total = 0i64;
-                            providers::walk::scan_subtree(&path, &mut index, &mut total, &mut |_, _| {});
+                            providers::walk::scan_subtree(
+                                &path,
+                                &mut index,
+                                &mut total,
+                                &mut |_, _| {},
+                            );
                         }
                     }
                     Ok(metadata) => {
@@ -866,9 +917,12 @@ impl FileService {
                             metadata.len(),
                             mtime_seconds(metadata.modified().ok()),
                         );
+                        changed = true;
                     }
                     Err(_) => {
-                        index.remove_subtree(&text);
+                        if index.remove_subtree(&text) > 0 {
+                            changed = true;
+                        }
                     }
                 }
             }
@@ -876,25 +930,90 @@ impl FileService {
                 index.compact();
             }
         }
+        if changed {
+            self.mark_dirty();
+        }
         self.emit_state(app);
         self.save_if_due();
     }
 
-    fn save_if_due(&self) {
+    /// 标记索引已变化：置脏并推进代际。
+    fn mark_dirty(&self) {
+        self.dirty.store(true, Ordering::SeqCst);
+        self.generation.fetch_add(1, Ordering::SeqCst);
+    }
+
+    /// 立即保存一次快照（全量扫描完成时调用）。
+    ///
+    /// 写盘前在写锁内 `compact()` 排除墓碑；成功后若代际未变则清除脏标记。
+    fn save_snapshot_now(&self, saved_at: i64) {
+        let generation = self.generation.load(Ordering::SeqCst);
+        let compact_in_place = self.engine() != "ntfs";
+        let _write_guard = self.save_lock.lock();
+        let snapshot = {
+            let mut index = self.index.write();
+            snapshot_for_save(&mut index, saved_at, compact_in_place)
+        };
+        match self.store.save_snapshot(&snapshot) {
+            Ok(()) => {
+                *self.last_save.lock() = saved_at;
+                clear_dirty_if_unchanged(&self.dirty, &self.generation, generation);
+            }
+            Err(error) => eprintln!("[files] 保存索引快照失败: {error}"),
+        }
+    }
+
+    /// 索引变化后按节流规则在后台单飞保存快照。
+    ///
+    /// 未脏、已在保存或未到 2 分钟节流窗口时直接返回，不阻塞监听线程。
+    fn save_if_due(self: &Arc<Self>) {
+        if !self.dirty.load(Ordering::SeqCst) || self.saving.load(Ordering::SeqCst) {
+            return;
+        }
         let now = crate::models::now_ms();
-        let last = *self.last_save.lock();
-        if now - last < SAVE_THROTTLE_MS {
+        if now - *self.last_save.lock() < SAVE_THROTTLE_MS {
+            return;
+        }
+        // 单飞：只有抢到 saving 的任务负责保存，避免并发压缩同一份索引。
+        if self
+            .saving
+            .compare_exchange(false, true, Ordering::SeqCst, Ordering::SeqCst)
+            .is_err()
+        {
             return;
         }
         *self.last_save.lock() = now;
-        let snapshot = {
-            let mut index = self.index.write();
-            index.saved_at = Some(now);
-            index.to_snapshot(now)
-        };
-        if let Err(error) = self.store.save_snapshot(&snapshot) {
-            eprintln!("[files] 保存索引快照失败: {error}");
-        }
+        let generation = self.generation.load(Ordering::SeqCst);
+        let compact_in_place = self.engine() != "ntfs";
+        let index = self.index.clone();
+        let store = self.store.clone();
+        let dirty = self.dirty.clone();
+        let generation_counter = self.generation.clone();
+        let save_lock = self.save_lock.clone();
+        let saving = self.saving.clone();
+        // 压缩与写盘放到后台线程，监听线程只做标记与投递。
+        std::thread::spawn(move || {
+            let _guard = SavingGuard(saving);
+            let started = std::time::Instant::now();
+            let _write_guard = save_lock.lock();
+            let snapshot = {
+                let mut index = index.write();
+                snapshot_for_save(&mut index, now, compact_in_place)
+            };
+            match store.save_snapshot(&snapshot) {
+                Ok(()) => {
+                    if !clear_dirty_if_unchanged(&dirty, &generation_counter, generation) {
+                        // 保存期间又有新变更：保持脏标记，等下一轮节流再保存。
+                        eprintln!("[files] 快照保存期间索引有更新，将在下一轮重试");
+                    }
+                    eprintln!("[files] 后台快照任务总耗时 {:?}", started.elapsed());
+                }
+                Err(error) => {
+                    // 保存失败保留旧快照；脏标记保持，下一轮节流后重试。
+                    eprintln!("[files] 保存索引快照失败: {error}");
+                }
+            }
+        });
     }
 
     // ---------------- 查询 ----------------
@@ -1191,8 +1310,14 @@ pub fn files_rescan(app: AppHandle, state: State<'_, AppState>) -> FileSearchSta
 }
 
 #[tauri::command]
-pub fn files_preview(state: State<'_, AppState>, path: String) -> FilePreviewResult {
-    state.files.preview(&path)
+pub async fn files_preview(
+    state: State<'_, AppState>,
+    path: String,
+) -> Result<FilePreviewResult, String> {
+    let files = state.files.clone();
+    tauri::async_runtime::spawn_blocking(move || files.preview(&path))
+        .await
+        .map_err(|error| error.to_string())
 }
 
 #[tauri::command]
@@ -1215,9 +1340,7 @@ pub struct FileServiceStatus {
 }
 
 #[tauri::command]
-pub async fn files_service_status(
-    state: State<'_, AppState>,
-) -> Result<FileServiceStatus, String> {
+pub async fn files_service_status(state: State<'_, AppState>) -> Result<FileServiceStatus, String> {
     // 直接读取运行时引擎状态，不再阻塞主线程做管道 ping。
     let engine = state.files.engine();
     Ok(FileServiceStatus {
@@ -1357,5 +1480,111 @@ mod tests {
         assert_eq!(result.total, 1);
         assert!(result.entries[0].path.contains("年度报告.docx"));
         let _ = std::fs::remove_dir_all(&root);
+    }
+
+    #[test]
+    fn scan_error_has_no_limit_message() {
+        assert_eq!(scan_error_of(&[]), None);
+        let message = scan_error_of(&["无法读取磁盘 D:\\".to_string()]).unwrap();
+        assert!(message.contains("无法读取磁盘"));
+        assert!(!message.contains("文件过多"));
+    }
+
+    #[test]
+    fn index_warning_thresholds() {
+        assert!(index_warning_of(1_000, 1_000).is_none());
+        assert!(index_warning_of(INDEX_WARNING_ENTRIES, INDEX_MEMORY_WARNING_BYTES).is_none());
+        assert!(index_warning_of(INDEX_WARNING_ENTRIES + 1, 0).is_some());
+        assert!(index_warning_of(0, INDEX_MEMORY_WARNING_BYTES + 1).is_some());
+    }
+
+    #[test]
+    fn estimate_index_bytes_grows_with_entries() {
+        let mut index = FilesIndex::new();
+        index.set_roots(&["/tmp/root".to_string()]);
+        let root = index.root_id(0);
+        let empty = estimate_index_bytes(&index);
+        index.insert_child(root, "a.txt", false, 1, 1);
+        assert!(estimate_index_bytes(&index) > empty);
+    }
+
+    #[test]
+    fn dirty_clears_only_without_new_generation() {
+        let dirty = AtomicBool::new(true);
+        let generation = AtomicU64::new(3);
+        assert!(!clear_dirty_if_unchanged(&dirty, &generation, 2));
+        assert!(dirty.load(Ordering::SeqCst), "保存期间有新变更时保持脏");
+        assert!(clear_dirty_if_unchanged(&dirty, &generation, 3));
+        assert!(!dirty.load(Ordering::SeqCst));
+    }
+
+    fn temp_service(tag: &str) -> (Arc<FileService>, PathBuf) {
+        let dir = std::env::temp_dir().join(format!("rfidx-svc-{tag}-{}", std::process::id()));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let db = Arc::new(Db::open_in_memory().unwrap());
+        (Arc::new(FileService::new(db, &dir)), dir)
+    }
+
+    #[test]
+    fn idle_service_does_not_save() {
+        let (service, dir) = temp_service("idle");
+        service.save_if_due();
+        std::thread::sleep(std::time::Duration::from_millis(50));
+        assert!(
+            !dir.join("files-index")
+                .join(snapshot::SNAPSHOT_FILE)
+                .exists(),
+            "索引未变化时不应写快照"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn dirty_index_is_saved_in_background() {
+        let (service, dir) = temp_service("dirty");
+        {
+            let mut index = service.index.write();
+            index.set_roots(&["/tmp/root".to_string()]);
+            let root = index.root_id(0);
+            index.insert_child(root, "a.txt", false, 1, 1);
+        }
+        service.mark_dirty();
+        service.save_if_due();
+        for _ in 0..200 {
+            if !service.saving.load(Ordering::SeqCst) {
+                break;
+            }
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+        assert!(!service.saving.load(Ordering::SeqCst), "后台保存应已结束");
+        assert!(
+            !service.dirty.load(Ordering::SeqCst),
+            "保存成功后应清除脏标记"
+        );
+        assert!(dir
+            .join("files-index")
+            .join(snapshot::SNAPSHOT_FILE)
+            .exists());
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn compacted_snapshot_excludes_deleted_entries() {
+        let mut index = FilesIndex::new();
+        index.set_roots(&["/tmp/root".to_string()]);
+        let root = index.root_id(0);
+        let docs = index.insert_child(root, "docs", true, 0, 0);
+        index.insert_child(docs, "keep.md", false, 10, 1);
+        let old = index.insert_child(root, "old", true, 0, 0);
+        index.insert_child(old, "gone.txt", false, 10, 1);
+        index.remove_subtree("/tmp/root/old");
+        assert!(index.deleted > 0);
+        index.compact();
+        let snapshot = index.to_snapshot(1);
+        assert!(snapshot.entries.iter().all(|entry| !entry.is_deleted()));
+        let mut loaded = FilesIndex::from_snapshot(snapshot).unwrap();
+        assert!(loaded.find_path("/tmp/root/docs/keep.md").is_some());
+        assert!(loaded.find_path("/tmp/root/old").is_none());
     }
 }
