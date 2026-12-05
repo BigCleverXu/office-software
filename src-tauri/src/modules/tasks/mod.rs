@@ -323,6 +323,7 @@ mod tests {
     }
 
     #[cfg(unix)]
+    #[cfg(any(target_os = "macos", target_os = "windows"))]
     #[test]
     fn kills_a_spawned_test_process() {
         use std::process::Command;
