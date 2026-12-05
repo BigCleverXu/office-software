@@ -13,6 +13,7 @@
 
 use std::collections::HashMap;
 use std::fmt;
+use std::time::Duration;
 
 use super::PeripheralScan;
 use crate::modules::devices::model::{BatteryInfo, ConnectionInfo, PeripheralInfo};
@@ -37,18 +38,68 @@ pub const CHARGING_ID: u8 = 0x84;
 pub const STATUS_SUCCESS: u8 = 0x02;
 /// 设备忙状态码，可重试。
 pub const STATUS_BUSY: u8 = 0x01;
+/// 设备无响应状态码，可重试。
+pub const STATUS_NO_RESPONSE: u8 = 0x04;
 
 /// 依次尝试的事务 ID。
 pub const TXIDS: [u8; 4] = [0x1F, 0x3F, 0xFF, 0x9F];
 
-/// 电量查询请求的 data size（命令携带一个占位参数）。
-pub const REQUEST_DATA_SIZE: u8 = 1;
+/// 电量 / 充电命令的 data size（命令携带两个占位参数）。
+///
+/// 参考 razer-hid：`0x02` 才是电量 / 充电命令的合法参数长度，`0x01` 会被设备忽略。
+pub const COMMAND_SIZE: u8 = 0x02;
 
 /// 单个扫描轮次最多尝试的 HID 接口数，避免阻塞设备页。
 pub const MAX_CANDIDATES: usize = 12;
 
+/// 可重试请求之间的等待时间。
+const RETRY_DELAY: Duration = Duration::from_millis(10);
+/// 可重试错误的最大尝试次数。
+const MAX_ATTEMPTS: usize = 5;
+/// 未在型号表中的设备使用的响应等待时间。
+const DEFAULT_WAIT_US: u32 = 60_000;
+
 /// 电量数据来源标记；前端据此展示 Razer 失败降级卡片。
 pub const SOURCE: &str = "razer_hid";
+
+/// 已知型号的协议参数。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct RazerModel {
+    pub pid: u16,
+    pub name: &'static str,
+    pub tid: u8,
+    pub interface: u8,
+    pub wait_us: u32,
+    pub charging: bool,
+    pub wireless: bool,
+}
+
+/// 已适配的 Razer 型号。
+pub const MODELS: &[RazerModel] = &[
+    RazerModel {
+        pid: 0x007A,
+        name: "Razer Viper Ultimate",
+        tid: 0xFF,
+        interface: 0,
+        wait_us: 59_900,
+        charging: true,
+        wireless: false,
+    },
+    RazerModel {
+        pid: 0x007B,
+        name: "Razer Viper Ultimate",
+        tid: 0xFF,
+        interface: 0,
+        wait_us: 59_900,
+        charging: true,
+        wireless: true,
+    },
+];
+
+/// 按 PID 查找已适配型号。
+pub fn model_for(pid: u16) -> Option<&'static RazerModel> {
+    MODELS.iter().find(|model| model.pid == pid)
+}
 
 const OFFSET_STATUS: usize = 0;
 const OFFSET_TRANSACTION_ID: usize = 1;
@@ -63,25 +114,47 @@ const OFFSET_CRC: usize = 88;
 pub enum RazerError {
     /// 设备忙，可重试。
     Busy,
+    /// 设备没有返回有效响应，可重试。
+    NoResponse,
+    /// 响应 CRC 校验失败，可重试。
+    InvalidChecksum,
     /// 非成功状态码。
     Status(u8),
     /// 响应的 class / id 与请求不匹配。
     UnexpectedResponse,
     /// 响应声明的 data size 超出报告容量。
     InvalidDataSize(u8),
+    /// 读到的响应长度异常。
+    BadLength(usize),
     /// hidapi 读写失败。
     Transport(String),
+}
+
+impl RazerError {
+    /// 是否值得重试：忙、无响应、校验失败与响应不匹配都可能是时序问题。
+    pub fn retryable(&self) -> bool {
+        matches!(
+            self,
+            RazerError::Busy
+                | RazerError::NoResponse
+                | RazerError::InvalidChecksum
+                | RazerError::UnexpectedResponse
+        )
+    }
 }
 
 impl fmt::Display for RazerError {
     fn fmt(&self, formatter: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             RazerError::Busy => write!(formatter, "设备忙"),
+            RazerError::NoResponse => write!(formatter, "Razer 设备无响应"),
+            RazerError::InvalidChecksum => write!(formatter, "Razer 响应校验失败"),
             RazerError::Status(code) => write!(formatter, "Razer 响应状态 0x{code:02X}"),
             RazerError::UnexpectedResponse => write!(formatter, "Razer 响应与请求不匹配"),
             RazerError::InvalidDataSize(size) => {
                 write!(formatter, "Razer 响应数据长度异常：{size}")
             }
+            RazerError::BadLength(length) => write!(formatter, "Razer 响应长度异常：{length}"),
             RazerError::Transport(error) => write!(formatter, "Razer HID 传输失败：{error}"),
         }
     }
@@ -108,6 +181,11 @@ pub fn build_report(txid: u8, class: u8, id: u8, data_size: u8, args: &[u8]) -> 
     report
 }
 
+/// 构造电量 / 充电命令请求：data size 为 [`COMMAND_SIZE`]，参数区前两字节为 0。
+pub fn command_report(txid: u8, class: u8, id: u8) -> [u8; REPORT_LEN] {
+    build_report(txid, class, id, COMMAND_SIZE, &[0x00, 0x00])
+}
+
 /// 计算 CRC：字节 2..87（不含 88 及之后）逐字节 XOR。
 pub fn calculate_crc(report: &[u8]) -> u8 {
     let end = report.len().min(OFFSET_CRC);
@@ -117,15 +195,24 @@ pub fn calculate_crc(report: &[u8]) -> u8 {
         .unwrap_or(0)
 }
 
-/// 解析设备响应：要求状态成功、class / id 匹配、data size 有效，返回参数区。
+/// 解析设备响应：先校验 CRC 与 remaining packets，再要求状态、class / id 匹配、data size
+/// 有效，返回参数区。
 pub fn parse_response(report: &[u8; REPORT_LEN], class: u8, id: u8) -> Result<Vec<u8>, RazerError> {
-    let status = report[OFFSET_STATUS];
-    if status == STATUS_BUSY {
-        return Err(RazerError::Busy);
+    if report[OFFSET_CRC] != calculate_crc(report) {
+        return Err(RazerError::InvalidChecksum);
     }
-    if status != STATUS_SUCCESS {
-        return Err(RazerError::Status(status));
+    // 设备返回的响应应当是单个完整报告，remaining packets 必须为 0。
+    if report[2] != 0 || report[3] != 0 {
+        return Err(RazerError::UnexpectedResponse);
     }
+
+    match report[OFFSET_STATUS] {
+        STATUS_SUCCESS => {}
+        STATUS_BUSY => return Err(RazerError::Busy),
+        STATUS_NO_RESPONSE => return Err(RazerError::NoResponse),
+        status => return Err(RazerError::Status(status)),
+    }
+
     if report[OFFSET_CLASS] != class || report[OFFSET_ID] != id {
         return Err(RazerError::UnexpectedResponse);
     }
@@ -165,6 +252,15 @@ pub struct HidCandidate {
     pub serial: Option<String>,
     pub product: String,
     pub interface: i32,
+    pub usage_page: u16,
+    pub usage: u16,
+}
+
+/// 一组待尝试的 HID 接口；命中型号表时带型号参数。
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct CandidatePlan {
+    pub model: Option<&'static RazerModel>,
+    pub candidates: Vec<HidCandidate>,
 }
 
 /// 按 serial 或 (product_id, product_string) 把 HID 接口归到同一物理设备，最多 `max` 个设备。
@@ -187,6 +283,60 @@ pub fn group_candidates(
         grouped.push(vec![candidate]);
     }
     grouped
+}
+
+/// 规划每个设备要尝试的 HID 接口：型号命中的设备优先且只保留型号指定接口，
+/// 其余候选按通用规则分组。总计划数不超过 [`MAX_CANDIDATES`]。
+pub fn plan_candidates(candidates: impl IntoIterator<Item = HidCandidate>) -> Vec<CandidatePlan> {
+    let mut plans: Vec<CandidatePlan> = Vec::new();
+    let mut model_positions: HashMap<u16, usize> = HashMap::new();
+    let mut generic: Vec<HidCandidate> = Vec::new();
+
+    for candidate in candidates {
+        match model_for(candidate.product_id) {
+            Some(model) => {
+                if candidate.interface >= 0 && candidate.interface != i32::from(model.interface) {
+                    continue;
+                }
+                if let Some(&position) = model_positions.get(&model.pid) {
+                    plans[position].candidates.push(candidate);
+                } else if plans.len() < MAX_CANDIDATES {
+                    model_positions.insert(model.pid, plans.len());
+                    plans.push(CandidatePlan {
+                        model: Some(model),
+                        candidates: vec![candidate],
+                    });
+                }
+            }
+            None => generic.push(candidate),
+        }
+    }
+
+    for plan in &mut plans {
+        sort_candidates(&mut plan.candidates);
+    }
+
+    for mut group in group_candidates(generic, MAX_CANDIDATES) {
+        if plans.len() >= MAX_CANDIDATES {
+            break;
+        }
+        sort_candidates(&mut group);
+        plans.push(CandidatePlan {
+            model: None,
+            candidates: group,
+        });
+    }
+
+    plans
+}
+
+/// 鼠标 HID 集合（usage page 0x0001 / usage 0x0002）优先，其余保持原有枚举顺序。
+fn sort_candidates(candidates: &mut [HidCandidate]) {
+    candidates.sort_by_key(|candidate| !is_mouse_usage(candidate));
+}
+
+fn is_mouse_usage(candidate: &HidCandidate) -> bool {
+    candidate.usage_page == 0x0001 && candidate.usage == 0x0002
 }
 
 /// 依次尝试同一物理设备的 HID 接口，返回第一个成功读数及其候选接口。
@@ -331,12 +481,21 @@ fn wireless_connection() -> ConnectionInfo {
     }
 }
 
-/// 构造 Razer 2.4G 鼠标条目；`reading` 为 `None` 时生成电量不可用的降级条目。
+fn usb_connection() -> ConnectionInfo {
+    ConnectionInfo {
+        kind: "usb".to_string(),
+        evidence: "vendor_report".to_string(),
+        confidence: "high".to_string(),
+    }
+}
+
+/// 构造 Razer 鼠标条目；`reading` 为 `None` 时生成电量不可用的降级条目。
 pub fn build_device(
     id: String,
     name: String,
     serial: Option<String>,
     reading: Option<(f64, bool)>,
+    connection: ConnectionInfo,
     now: i64,
 ) -> PeripheralInfo {
     let (percent, charging, stale) = match reading {
@@ -348,7 +507,7 @@ pub fn build_device(
         id,
         name,
         kind: "mouse".to_string(),
-        connection: wireless_connection(),
+        connection,
         vendor: Some("Razer".to_string()),
         model: None,
         serial,
@@ -464,21 +623,12 @@ pub fn degrade_existing_razer(scan: &mut PeripheralScan, now: i64) -> usize {
 
 #[cfg(target_os = "windows")]
 use std::ffi::CString;
-#[cfg(target_os = "windows")]
-use std::time::Duration;
 
 #[cfg(target_os = "windows")]
 use hidapi::{HidApi, HidDevice};
 
 #[cfg(target_os = "windows")]
 use crate::models::now_ms;
-
-#[cfg(target_os = "windows")]
-const RESPONSE_DELAY: Duration = Duration::from_millis(2);
-#[cfg(target_os = "windows")]
-const BUSY_RETRY_DELAY: Duration = Duration::from_millis(10);
-#[cfg(target_os = "windows")]
-const BUSY_RETRIES: usize = 3;
 
 /// 一次成功的电量读数。
 #[cfg(target_os = "windows")]
@@ -504,7 +654,7 @@ pub fn collect(scan: &mut PeripheralScan) -> Vec<String> {
         }
     };
 
-    let candidates = group_candidates(
+    let plans = plan_candidates(
         api.device_list()
             .filter(|device| device.vendor_id() == VENDOR_ID)
             .map(|device| HidCandidate {
@@ -517,39 +667,76 @@ pub fn collect(scan: &mut PeripheralScan) -> Vec<String> {
                     .trim()
                     .to_string(),
                 interface: device.interface_number(),
+                usage_page: device.usage_page(),
+                usage: device.usage(),
             }),
-        MAX_CANDIDATES,
     );
 
     let mut read_success = 0usize;
-    for group in &candidates {
+    for plan in &plans {
         // 同一物理设备可能暴露多个 HID 集合；逐个尝试，直到某个接口成功读到电量。
-        let reading = first_success(group, |candidate| query_candidate(&api, candidate));
+        let model = plan.model;
+        let reading = first_success(&plan.candidates, |candidate| {
+            query_candidate(&api, candidate, model)
+        });
 
         let (representative, reading) = match reading {
             Some((candidate, reading)) => (candidate, Some(reading)),
-            None => (&group[0], None),
+            None => (&plan.candidates[0], None),
         };
-        let name = resolve_name(&representative.product, scan);
-        let id = candidate_id(representative);
 
-        match reading {
-            Some(reading) => {
-                read_success += 1;
+        match model {
+            Some(model) => {
+                // 型号命中的设备无条件展示，读取失败时保留降级卡片。
+                if reading.is_some() {
+                    read_success += 1;
+                }
+                let reading =
+                    reading.map(|reading| (reading.percent, reading.charging));
+                let connection = if model.wireless {
+                    wireless_connection()
+                } else {
+                    usb_connection()
+                };
                 let device = build_device(
-                    id,
-                    name,
+                    format!("razer:{:04x}", model.pid),
+                    model.name.to_string(),
                     representative.serial.clone(),
-                    Some((reading.percent, reading.charging)),
+                    reading,
+                    connection,
                     now,
                 );
                 merge_into(scan, device);
             }
             None => {
-                if looks_like_wireless_mouse(&representative.product, scan) {
-                    let device =
-                        build_device(id, name, representative.serial.clone(), None, now);
-                    merge_into(scan, device);
+                let name = resolve_name(&representative.product, scan);
+                let id = candidate_id(representative);
+                match reading {
+                    Some(reading) => {
+                        read_success += 1;
+                        let device = build_device(
+                            id,
+                            name,
+                            representative.serial.clone(),
+                            Some((reading.percent, reading.charging)),
+                            wireless_connection(),
+                            now,
+                        );
+                        merge_into(scan, device);
+                    }
+                    None => {
+                        if looks_like_wireless_mouse(&representative.product, scan) {
+                            let device = build_device(
+                                id,
+                                name,
+                                representative.serial.clone(),
+                                None,
+                                wireless_connection(),
+                                now,
+                            );
+                            merge_into(scan, device);
+                        }
+                    }
                 }
             }
         }
@@ -564,61 +751,104 @@ pub fn collect(scan: &mut PeripheralScan) -> Vec<String> {
 }
 
 #[cfg(target_os = "windows")]
-fn query_candidate(api: &HidApi, candidate: &HidCandidate) -> Option<Reading> {
+fn query_candidate(
+    api: &HidApi,
+    candidate: &HidCandidate,
+    model: Option<&RazerModel>,
+) -> Option<Reading> {
     let path = CString::new(candidate.path.as_str()).ok()?;
     let device = api.open_path(&path).ok()?;
 
-    let (_, args) =
-        try_transactions(|txid| request_report(&device, txid, BATTERY_CLASS, BATTERY_ID))?;
+    let args = match model {
+        Some(model) => query_with_retry(
+            &device,
+            model.tid,
+            BATTERY_CLASS,
+            BATTERY_ID,
+            model.wait_us,
+        )
+        .ok()?,
+        None => {
+            let (_, args) = try_transactions(|txid| {
+                request_once(&device, txid, BATTERY_CLASS, BATTERY_ID, DEFAULT_WAIT_US)
+            })?;
+            args
+        }
+    };
     // 电量值位于响应参数区第 2 字节。
-    let raw = *args.get(1)?;
-    let percent = battery_percent(raw);
+    let percent = battery_percent(*args.get(1)?);
 
     // 充电状态读取失败时按未充电处理，不影响电量展示。
-    let charging =
-        try_transactions(|txid| request_report(&device, txid, BATTERY_CLASS, CHARGING_ID))
-            .and_then(|(_, args)| args.get(1).copied())
-            .is_some_and(|value| value != 0);
+    let charging = match model {
+        Some(model) if model.charging => {
+            query_with_retry(&device, model.tid, BATTERY_CLASS, CHARGING_ID, model.wait_us)
+                .ok()
+                .and_then(|args| args.get(1).copied())
+                .is_some_and(|value| value != 0)
+        }
+        Some(_) => false,
+        None => try_transactions(|txid| {
+            request_once(&device, txid, BATTERY_CLASS, CHARGING_ID, DEFAULT_WAIT_US)
+        })
+        .and_then(|(_, args)| args.get(1).copied())
+        .is_some_and(|value| value != 0),
+    };
 
     Some(Reading { percent, charging })
 }
 
 #[cfg(target_os = "windows")]
-fn request_report(device: &HidDevice, txid: u8, class: u8, id: u8) -> Result<Vec<u8>, RazerError> {
-    let report = build_report(txid, class, id, REQUEST_DATA_SIZE, &[0x00]);
+fn request_once(
+    device: &HidDevice,
+    txid: u8,
+    class: u8,
+    id: u8,
+    wait_us: u32,
+) -> Result<Vec<u8>, RazerError> {
+    let report = command_report(txid, class, id);
     let mut buffer = [0u8; FEATURE_BUFFER];
+    buffer[0] = 0x00;
     buffer[1..].copy_from_slice(&report);
 
-    for attempt in 0..BUSY_RETRIES {
-        buffer[0] = 0x00;
-        device
-            .send_feature_report(&buffer)
-            .map_err(|error| RazerError::Transport(error.to_string()))?;
-        std::thread::sleep(RESPONSE_DELAY);
+    device
+        .send_feature_report(&buffer)
+        .map_err(|error| RazerError::Transport(error.to_string()))?;
+    std::thread::sleep(Duration::from_micros(u64::from(wait_us)));
 
-        let mut response = [0u8; FEATURE_BUFFER];
-        response[0] = 0x00;
-        let read = device
-            .get_feature_report(&mut response)
-            .map_err(|error| RazerError::Transport(error.to_string()))?;
-        if read == 0 {
-            if attempt + 1 < BUSY_RETRIES {
-                std::thread::sleep(BUSY_RETRY_DELAY);
-            }
-            continue;
-        }
-
-        let mut reply = [0u8; REPORT_LEN];
-        reply.copy_from_slice(&response[1..]);
-        match parse_response(&reply, class, id) {
-            Err(RazerError::Busy) if attempt + 1 < BUSY_RETRIES => {
-                std::thread::sleep(BUSY_RETRY_DELAY);
-            }
-            result => return result,
-        }
+    let mut response = [0u8; FEATURE_BUFFER];
+    response[0] = 0x00;
+    let read = device
+        .get_feature_report(&mut response)
+        .map_err(|error| RazerError::Transport(error.to_string()))?;
+    if read != FEATURE_BUFFER {
+        return Err(RazerError::BadLength(read));
     }
 
-    Err(RazerError::Busy)
+    let mut reply = [0u8; REPORT_LEN];
+    reply.copy_from_slice(&response[1..]);
+    parse_response(&reply, class, id)
+}
+
+#[cfg(target_os = "windows")]
+fn query_with_retry(
+    device: &HidDevice,
+    txid: u8,
+    class: u8,
+    id: u8,
+    wait_us: u32,
+) -> Result<Vec<u8>, RazerError> {
+    let mut last = RazerError::NoResponse;
+    for attempt in 0..MAX_ATTEMPTS {
+        if attempt > 0 {
+            std::thread::sleep(RETRY_DELAY);
+        }
+        match request_once(device, txid, class, id, wait_us) {
+            Ok(args) => return Ok(args),
+            Err(error) if error.retryable() => last = error,
+            Err(error) => return Err(error),
+        }
+    }
+    Err(last)
 }
 
 // ---------------------------------------------------------------- 测试
@@ -657,20 +887,62 @@ mod tests {
             serial: serial.map(str::to_string),
             product: product.to_string(),
             interface: 1,
+            usage_page: 0x0001,
+            usage: 0x0002,
         }
+    }
+
+    fn hid_candidate(
+        path: &str,
+        pid: u16,
+        interface: i32,
+        usage_page: u16,
+        usage: u16,
+    ) -> HidCandidate {
+        HidCandidate {
+            path: path.to_string(),
+            product_id: pid,
+            serial: None,
+            product: "Razer".to_string(),
+            interface,
+            usage_page,
+            usage,
+        }
+    }
+
+    /// 重算 CRC，便于构造状态码或 remaining packets 被修改后的合法响应。
+    fn signed(mut report: [u8; REPORT_LEN]) -> [u8; REPORT_LEN] {
+        report[OFFSET_CRC] = calculate_crc(&report);
+        report
+    }
+
+    #[test]
+    fn finds_known_models_by_pid() {
+        for (pid, wireless) in [(0x007A, false), (0x007B, true)] {
+            let model = model_for(pid).expect("known model");
+            assert_eq!(model.name, "Razer Viper Ultimate");
+            assert_eq!(model.tid, 0xFF);
+            assert_eq!(model.interface, 0);
+            assert_eq!(model.wait_us, 59_900);
+            assert!(model.charging);
+            assert_eq!(model.wireless, wireless);
+        }
+        assert!(model_for(0x0084).is_none());
     }
 
     #[test]
     fn builds_battery_request_with_valid_crc() {
-        let report = build_report(TXIDS[0], BATTERY_CLASS, BATTERY_ID, 1, &[0x00]);
+        let report = command_report(0xFF, BATTERY_CLASS, BATTERY_ID);
 
         assert_eq!(report.len(), REPORT_LEN);
         assert_eq!(report[OFFSET_STATUS], 0x00);
-        assert_eq!(report[OFFSET_TRANSACTION_ID], TXIDS[0]);
-        assert_eq!(report[OFFSET_DATA_SIZE], 1);
+        assert_eq!(report[OFFSET_TRANSACTION_ID], 0xFF);
+        assert_eq!(report[OFFSET_DATA_SIZE], COMMAND_SIZE);
+        assert_eq!(report[OFFSET_DATA_SIZE], 2);
         assert_eq!(report[OFFSET_CLASS], BATTERY_CLASS);
         assert_eq!(report[OFFSET_ID], BATTERY_ID);
         assert_eq!(report[OFFSET_ARGS], 0x00);
+        assert_eq!(report[OFFSET_ARGS + 1], 0x00);
         assert_eq!(report[89], 0x00);
 
         let expected = report[2..88].iter().fold(0u8, |crc, byte| crc ^ byte);
@@ -696,9 +968,35 @@ mod tests {
     fn parses_successful_response_arguments() {
         let mut report = build_report(TXIDS[1], BATTERY_CLASS, BATTERY_ID, 2, &[0x00, 76]);
         report[OFFSET_STATUS] = STATUS_SUCCESS;
+        let report = signed(report);
         let parsed = parse_response(&report, BATTERY_CLASS, BATTERY_ID).expect("parsed");
         assert_eq!(parsed, vec![0x00, 76]);
         assert_eq!(battery_percent(parsed[1]), 76.0 * 100.0 / 255.0);
+    }
+
+    #[test]
+    fn rejects_bad_checksum() {
+        let mut report = build_report(TXIDS[1], BATTERY_CLASS, BATTERY_ID, 2, &[0x00, 76]);
+        report[OFFSET_STATUS] = STATUS_SUCCESS;
+        report[OFFSET_CRC] ^= 0xFF;
+
+        assert_eq!(
+            parse_response(&report, BATTERY_CLASS, BATTERY_ID),
+            Err(RazerError::InvalidChecksum)
+        );
+    }
+
+    #[test]
+    fn rejects_pending_remaining_packets() {
+        let mut report = build_report(TXIDS[1], BATTERY_CLASS, BATTERY_ID, 2, &[0x00, 76]);
+        report[OFFSET_STATUS] = STATUS_SUCCESS;
+        report[2] = 1;
+        let report = signed(report);
+
+        assert_eq!(
+            parse_response(&report, BATTERY_CLASS, BATTERY_ID),
+            Err(RazerError::UnexpectedResponse)
+        );
     }
 
     #[test]
@@ -707,21 +1005,47 @@ mod tests {
 
         report[OFFSET_STATUS] = STATUS_BUSY;
         assert_eq!(
-            parse_response(&report, BATTERY_CLASS, BATTERY_ID),
+            parse_response(&signed(report), BATTERY_CLASS, BATTERY_ID),
             Err(RazerError::Busy)
+        );
+
+        report[OFFSET_STATUS] = STATUS_NO_RESPONSE;
+        assert_eq!(
+            parse_response(&signed(report), BATTERY_CLASS, BATTERY_ID),
+            Err(RazerError::NoResponse)
         );
 
         report[OFFSET_STATUS] = 0x03;
         assert_eq!(
-            parse_response(&report, BATTERY_CLASS, BATTERY_ID),
+            parse_response(&signed(report), BATTERY_CLASS, BATTERY_ID),
             Err(RazerError::Status(0x03))
         );
+
+        report[OFFSET_STATUS] = 0x05;
+        assert_eq!(
+            parse_response(&signed(report), BATTERY_CLASS, BATTERY_ID),
+            Err(RazerError::Status(0x05))
+        );
+    }
+
+    #[test]
+    fn marks_transient_errors_retryable() {
+        assert!(RazerError::Busy.retryable());
+        assert!(RazerError::NoResponse.retryable());
+        assert!(RazerError::InvalidChecksum.retryable());
+        assert!(RazerError::UnexpectedResponse.retryable());
+
+        assert!(!RazerError::Status(0x03).retryable());
+        assert!(!RazerError::BadLength(8).retryable());
+        assert!(!RazerError::Transport("x".to_string()).retryable());
+        assert!(!RazerError::InvalidDataSize(81).retryable());
     }
 
     #[test]
     fn rejects_mismatched_class_or_id() {
         let mut report = build_report(TXIDS[0], BATTERY_CLASS, BATTERY_ID, 2, &[0x00, 50]);
         report[OFFSET_STATUS] = STATUS_SUCCESS;
+        let report = signed(report);
 
         assert_eq!(
             parse_response(&report, BATTERY_CLASS, CHARGING_ID),
@@ -738,6 +1062,7 @@ mod tests {
         let mut report = build_report(TXIDS[0], BATTERY_CLASS, BATTERY_ID, 2, &[0x00, 50]);
         report[OFFSET_STATUS] = STATUS_SUCCESS;
         report[OFFSET_DATA_SIZE] = (ARGUMENT_LEN + 1) as u8;
+        let report = signed(report);
 
         assert_eq!(
             parse_response(&report, BATTERY_CLASS, BATTERY_ID),
@@ -827,6 +1152,30 @@ mod tests {
     }
 
     #[test]
+    fn plans_model_plans_first_with_mouse_collection_and_allowed_interface() {
+        let plans = plan_candidates([
+            hid_candidate("mouse-iface0", 0x007B, 0, 0x0001, 0x0002),
+            hid_candidate("vendor-iface0", 0x007B, 0, 0x0000, 0x0000),
+            hid_candidate("mouse-iface1", 0x007B, 1, 0x0001, 0x0002),
+            hid_candidate("generic", 0x0084, 0, 0x0001, 0x0002),
+        ]);
+
+        assert_eq!(plans.len(), 2);
+
+        let model_plan = &plans[0];
+        let model = model_plan.model.expect("model plan");
+        assert_eq!(model.pid, 0x007B);
+        assert_eq!(model.name, "Razer Viper Ultimate");
+        assert_eq!(model_plan.candidates.len(), 2);
+        assert_eq!(model_plan.candidates[0].path, "mouse-iface0");
+        assert_eq!(model_plan.candidates[1].path, "vendor-iface0");
+
+        let generic_plan = &plans[1];
+        assert!(generic_plan.model.is_none());
+        assert_eq!(generic_plan.candidates[0].path, "generic");
+    }
+
+    #[test]
     fn merge_updates_existing_razer_device_without_duplicate() {
         let mut scan = scan_with(vec![razer_pnp("Razer Basilisk X HyperSpeed")]);
 
@@ -837,6 +1186,7 @@ mod tests {
                 "Razer Basilisk X HyperSpeed".to_string(),
                 Some("SN-1".to_string()),
                 Some((64.0, true)),
+                wireless_connection(),
                 1_700_000_000_000,
             ),
         );
@@ -868,6 +1218,7 @@ mod tests {
                 "Razer Basilisk X HyperSpeed".to_string(),
                 Some("SN-1".to_string()),
                 Some((50.0, false)),
+                wireless_connection(),
                 1,
             ),
         );
@@ -882,6 +1233,7 @@ mod tests {
             "Razer Basilisk".to_string(),
             Some("SN-1".to_string()),
             None,
+            wireless_connection(),
             1_700_000_000_000,
         );
 

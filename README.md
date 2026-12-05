@@ -26,7 +26,7 @@
 | 游戏   | 纯单机小游戏：像素风「恐龙快跑」与「管道鸟」                                                                                                                                                |
 | 设置   | 分类管理开机自启、主题、模块显示、数据目录与备份、检查更新                                                                                                                                  |
 
-设备模块数据源：macOS 使用 `system_profiler` / `ioreg` 采集硬件与蓝牙电量；macOS 暂时禁用 Logitech HID++ 2.4G 扫描（hidapi/IOHIDManager 在后台线程会触发 SIGTRAP 闪退，改由独立方案验证后再恢复），Windows 使用 `sysinfo` / WMI / SetupAPI（PowerShell 兜底）与 BLE GATT / HID++。Windows 额外支持 Razer 2.4G 鼠标（VID `0x1532`）：通过 HID 厂商报告读取电量（命令 `0x07/0x80`）与充电状态（`0x07/0x84`）；若设备已识别但电量命令超时、忙或不支持，仍会显示设备并标注「电量暂不可用」，不展示虚假百分比，其他无电量设备照常隐藏。2.4G 连接属于启发式识别，界面会以「推断」标注；macOS 下 2.4G 设备电量暂不可用，HID++ 保持禁用。
+设备模块数据源：macOS 使用 `system_profiler` / `ioreg` 采集硬件与蓝牙电量；macOS 暂时禁用 Logitech HID++ 2.4G 扫描（hidapi/IOHIDManager 在后台线程会触发 SIGTRAP 闪退，改由独立方案验证后再恢复），Windows 使用 `sysinfo` / WMI / SetupAPI（PowerShell 兜底）与 BLE GATT / HID++。Windows 额外支持 Razer 2.4G 鼠标（VID `0x1532`）：通过 HID 厂商报告读取电量（命令 `0x07/0x80`）与充电状态（`0x07/0x84`），已针对 Razer Viper Ultimate（0x007A 有线 / 0x007B 接收器，事务 ID 0xFF、接口 0，等待约 59.9ms）做型号适配；若设备已识别但电量命令超时、忙或不支持，仍会显示设备并标注「电量暂不可用」，不展示虚假百分比，其他无电量设备照常隐藏。2.4G 连接属于启发式识别，界面会以「推断」标注；macOS 下 2.4G 设备电量暂不可用，HID++ 保持禁用。
 
 ## 技术栈
 
