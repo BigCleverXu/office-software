@@ -1,9 +1,9 @@
 use chrono::{Datelike, Local, NaiveDate, TimeZone, Timelike, Weekday};
 use serde::{Deserialize, Serialize};
 
-pub const APP_MODULE_IDS: [&str; 12] = [
+pub const APP_MODULE_IDS: [&str; 13] = [
     "alarms", "calendar", "water", "market", "gold", "weather", "news", "notes", "files",
-    "devices", "sites", "games",
+    "devices", "tasks", "sites", "games",
 ];
 
 pub fn now_ms() -> i64 {

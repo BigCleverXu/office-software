@@ -4,7 +4,7 @@ version = "3.0.2"
 description = "桌面端效率工具（Rust + Tauri 2）"
 authors = ["BigCleverXu"]
 edition = "2021"
-rust-version = "1.77.2"
+rust-version = "1.95"
 
 [lib]
 name = "reminder_app_lib"
@@ -50,15 +50,22 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 notify = "6"
 zstd = "0.13"
 bincode = "1"
+sysinfo = { version = "0.40", default-features = false, features = ["system", "disk", "network", "gpu", "user"] }
+os_info = "3"
+hidapi = { version = "2", features = ["macos-shared-device"] }
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
 
 [target.'cfg(windows)'.dependencies]
-windows = { version = "0.58", features = [
+windows = { version = "0.62", features = [
   "Win32_Foundation",
   "Win32_Storage_FileSystem",
+  "Win32_Devices_DeviceAndDriverInstallation",
+  "Win32_Devices_Properties",
 ] }
+wmi = "0.18"
+btleplug = "0.13"
 
 [profile.release]
 codegen-units = 1

@@ -147,7 +147,7 @@ watch(
 <template>
   <div
     ref="containerRef"
-    class="h-full overflow-y-auto"
+    class="h-full overflow-y-auto px-1 py-1 [scrollbar-gutter:stable]"
     @scroll.passive="onScroll"
   >
     <div class="relative" :style="{ height: `${totalHeight}px` }">
@@ -158,9 +158,11 @@ watch(
         class="group hover:bg-muted/60 absolute inset-x-0 flex items-center gap-3 rounded-xl px-3 text-left transition-colors"
         :style="{ top: `${index * ITEM_HEIGHT}px`, height: `${ITEM_HEIGHT - 6}px` }"
         :class="{
-          'bg-primary/10 ring-primary/30 ring-1': index === selectedIndex
+          'bg-primary/10 ring-primary/30 ring-1 ring-inset': index === selectedIndex
         }"
         :aria-current="index === selectedIndex ? 'true' : undefined"
+        data-file-row
+        aria-keyshortcuts="Enter Space"
         @click="emit('select', index)"
         @dblclick="emit('preview', row.entry)"
       >
@@ -204,6 +206,7 @@ watch(
           <button
             type="button"
             class="hover:bg-background/80 rounded-md p-1 transition-colors"
+            data-file-action
             aria-label="用默认程序打开"
             @click.stop="emit('open', row.entry)"
           >
@@ -212,6 +215,7 @@ watch(
           <button
             type="button"
             class="hover:bg-background/80 rounded-md p-1 transition-colors"
+            data-file-action
             aria-label="在文件夹中显示"
             @click.stop="emit('reveal', row.entry)"
           >

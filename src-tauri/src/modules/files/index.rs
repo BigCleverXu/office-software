@@ -22,7 +22,9 @@ pub const KIND_CODE: u8 = 6;
 pub const KIND_OTHER: u8 = 7;
 
 /// 索引格式版本；快照版本不一致时整体重建。
-pub const INDEX_VERSION: u32 = 1;
+///
+/// 版本 2：macOS 跳过 `/System/Volumes` 重复路径，旧快照需丢弃重建一次。
+pub const INDEX_VERSION: u32 = 2;
 
 /// 单条索引记录（紧凑结构，约 24 字节）。
 #[derive(Debug, Clone, Copy, serde::Serialize, serde::Deserialize)]
@@ -179,7 +181,10 @@ impl FilesIndex {
         }
         let mut children: HashMap<u32, Vec<u32>> = HashMap::new();
         for (position, entry) in self.entries.iter().enumerate() {
-            children.entry(entry.parent).or_default().push(position as u32);
+            children
+                .entry(entry.parent)
+                .or_default()
+                .push(position as u32);
         }
         self.children = children;
         self.children_ready = true;
@@ -370,7 +375,10 @@ impl FilesIndex {
         }
         let remainder = &norm[root.norm.len() + 1..];
         let mut current = self.root_id(root_index);
-        let components: Vec<&str> = remainder.split('/').filter(|item| !item.is_empty()).collect();
+        let components: Vec<&str> = remainder
+            .split('/')
+            .filter(|item| !item.is_empty())
+            .collect();
         for (index, component) in components.iter().enumerate() {
             let last = index == components.len() - 1;
             current = match self.find_child(current, component) {
@@ -412,7 +420,12 @@ impl FilesIndex {
         if root.is_empty() {
             return joined;
         }
-        format!("{}{}{}", root.trim_end_matches(['/', '\\']), std::path::MAIN_SEPARATOR_STR, joined)
+        format!(
+            "{}{}{}",
+            root.trim_end_matches(['/', '\\']),
+            std::path::MAIN_SEPARATOR_STR,
+            joined
+        )
     }
 
     pub fn dir_of_path(&self, id: u32) -> String {
@@ -524,6 +537,51 @@ impl FilesIndex {
         }
     }
 
+    /// 生成不含墓碑的快照：重建条目与名字池、重映射父 id，但不修改活动索引。
+    ///
+    /// NTFS 模式下条目 id 与 FRN 映射绑定，不能就地 `compact()`，
+    /// 因此后台保存改用该副本快照，保证已删除条目不会写入磁盘。
+    pub fn to_compacted_snapshot(&self, saved_at: i64) -> IndexSnapshot {
+        if self.deleted == 0 {
+            return self.to_snapshot(saved_at);
+        }
+        let mut mapping: HashMap<u32, u32> = HashMap::with_capacity(self.len());
+        let mut entries: Vec<Entry> = Vec::with_capacity(self.len());
+        let mut names: Vec<u8> = Vec::with_capacity(self.names.len());
+        for (position, entry) in self.entries.iter().enumerate() {
+            if entry.is_deleted() {
+                continue;
+            }
+            let new_id = entries.len() as u32;
+            mapping.insert(position as u32, new_id);
+            let start = entry.name_off as usize;
+            let end = start + entry.name_len as usize;
+            let name_off = names.len() as u32;
+            names.extend_from_slice(&self.names[start..end]);
+            let parent = if entry.parent >= ROOT_BASE {
+                entry.parent
+            } else {
+                mapping.get(&entry.parent).copied().unwrap_or(ROOT_BASE)
+            };
+            entries.push(Entry {
+                name_off,
+                name_len: entry.name_len,
+                parent,
+                flags: entry.flags & !FLAG_DELETED,
+                kind: entry.kind,
+                size: entry.size,
+                mtime: entry.mtime,
+            });
+        }
+        IndexSnapshot {
+            version: INDEX_VERSION,
+            saved_at,
+            roots: self.roots.iter().map(|root| root.path.clone()).collect(),
+            names,
+            entries,
+        }
+    }
+
     pub fn from_snapshot(snapshot: IndexSnapshot) -> Option<Self> {
         if snapshot.version != INDEX_VERSION {
             return None;
@@ -572,5 +630,52 @@ impl FilesIndex {
                 entry.mtime as i64 * 1000
             },
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn current_version_snapshot_roundtrips() {
+        let mut index = FilesIndex::new();
+        index.set_roots(&["/tmp/root".to_string()]);
+        let root = index.root_id(0);
+        index.insert_child(root, "Readme.md", false, 12, 1);
+        let loaded = FilesIndex::from_snapshot(index.to_snapshot(9)).expect("当前版本应可加载");
+        assert_eq!(loaded.len(), 1);
+    }
+
+    #[test]
+    fn stale_version_snapshot_is_rejected() {
+        let mut index = FilesIndex::new();
+        index.set_roots(&["/tmp/root".to_string()]);
+        let mut snapshot = index.to_snapshot(1);
+        snapshot.version = INDEX_VERSION.saturating_sub(1);
+        assert!(FilesIndex::from_snapshot(snapshot).is_none());
+    }
+
+    #[test]
+    fn compacted_snapshot_does_not_mutate_live_index() {
+        let mut index = FilesIndex::new();
+        index.set_roots(&["/tmp/root".to_string()]);
+        let root = index.root_id(0);
+        let docs = index.insert_child(root, "docs", true, 0, 0);
+        index.insert_child(docs, "keep.md", false, 1, 1);
+        let keep_id = index.find_child(docs, "keep.md").unwrap();
+        let gone = index.insert_child(root, "gone", true, 0, 0);
+        index.remove_id(gone);
+
+        let snapshot = index.to_compacted_snapshot(5);
+        assert!(snapshot.entries.iter().all(|entry| !entry.is_deleted()));
+        assert_eq!(snapshot.entries.len(), index.entries.len() - 1);
+        // 活动索引保持原状：墓碑与条目 id 不被重排（NTFS 的 FRN 映射依赖 id）。
+        assert_eq!(index.deleted, 1);
+        assert_eq!(index.find_child(docs, "keep.md"), Some(keep_id));
+
+        let mut loaded = FilesIndex::from_snapshot(snapshot).unwrap();
+        assert!(loaded.find_path("/tmp/root/docs/keep.md").is_some());
+        assert!(loaded.find_path("/tmp/root/gone").is_none());
     }
 }

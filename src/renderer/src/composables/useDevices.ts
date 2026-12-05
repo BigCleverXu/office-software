@@ -5,7 +5,7 @@ import {
   normalizeDeviceSnapshot
 } from '@shared/devices'
 import type {
-  DeviceActionResult,
+  DeviceRefreshScope,
   DeviceSnapshot,
   DeviceState
 } from '@shared/devices'
@@ -16,12 +16,7 @@ export interface UseDevices {
   refreshing: Ref<boolean>
   lastError: Ref<string | null>
   setVisible: (visible: boolean) => void
-  refresh: () => Promise<void>
-  setMasterVolume: (volume: number) => Promise<boolean>
-  setOutputVolume: (id: string, volume: number) => Promise<boolean>
-  setMuted: (muted: boolean) => Promise<boolean>
-  setPointerSpeed: (speed: number) => Promise<boolean>
-  reset: () => Promise<boolean>
+  refresh: (scope?: DeviceRefreshScope) => Promise<void>
 }
 
 /** 当前平台标识，用于快照兜底归一化 */
@@ -40,6 +35,8 @@ let mountedCount = 0
 /** 面板是否处于可见状态，由 useElementVisibility 驱动 */
 let visible = false
 let timer: number | null = null
+/** 是否已完成首次全量刷新，用于建立快照状态后只轮询电量 */
+let primed = false
 
 /** 主进程推送的快照统一走归一化，避免渲染层直接信任 IPC 数据 */
 const applyState = (state: DeviceState): void => {
@@ -57,22 +54,35 @@ const stopTimer = (): void => {
   }
 }
 
+/** 单个电量周期：只刷新外设，上一轮未结束时跳过，避免请求叠加 */
+const poll = async (): Promise<void> => {
+  if (!canPoll() || refreshing.value) {
+    return
+  }
+  await refresh('peripherals')
+}
+
+/** 开始轮询：首次可见先做一次全量刷新建立状态，之后每 5 秒刷新电量 */
+const startPolling = (): void => {
+  if (timer !== null) {
+    return
+  }
+  if (!primed) {
+    primed = true
+    void refresh('full')
+  }
+  timer = window.setInterval(() => {
+    void poll()
+  }, DEVICE_REFRESH_INTERVAL_MS)
+}
+
 /** 按当前可见性启停定时器；任一条件不满足时立即停止，避免隐藏时发请求 */
 const syncPolling = (): void => {
   if (!canPoll()) {
     stopTimer()
     return
   }
-  if (timer !== null) {
-    return
-  }
-  timer = window.setInterval(() => {
-    if (!canPoll()) {
-      stopTimer()
-      return
-    }
-    void refresh()
-  }, DEVICE_REFRESH_INTERVAL_MS)
+  startPolling()
 }
 
 /** 页面可见性与窗口焦点变化都重新评估轮询条件 */
@@ -92,102 +102,19 @@ const detachListeners = (): void => {
   window.removeEventListener('blur', handleWake)
 }
 
-/** 拉取一次完整快照；失败保留旧数据，只记录最新一条错误 */
-const refresh = async (): Promise<void> => {
+/** 按指定范围拉取快照；失败保留旧数据，只记录最新一条错误 */
+const refresh = async (
+  scope: DeviceRefreshScope = 'peripherals'
+): Promise<void> => {
   refreshing.value = true
   try {
-    const state = await window.api.devices.refresh()
+    const state = await window.api.devices.refresh(scope)
     applyState(state)
     lastError.value = null
   } catch {
     lastError.value = '设备状态读取失败'
   } finally {
     refreshing.value = false
-  }
-}
-
-/**
- * 写操作的通用流程：先乐观更新本地快照，失败时恢复备份。
- * 成功用返回的快照归一化覆盖；失败保留返回结果的错误文案。
- */
-const runWrite = async (
-  optimistic: (current: DeviceSnapshot) => DeviceSnapshot,
-  action: () => Promise<DeviceActionResult>
-): Promise<boolean> => {
-  const previous = snapshot.value
-  snapshot.value = optimistic(previous)
-  try {
-    const result = await action()
-    if (result.ok) {
-      snapshot.value = normalizeDeviceSnapshot(result.snapshot, platform)
-      lastError.value = null
-      return true
-    }
-    snapshot.value = previous
-    lastError.value = result.error ?? '设备设置失败，请稍后重试'
-    return false
-  } catch {
-    snapshot.value = previous
-    lastError.value = '设备设置失败，请稍后重试'
-    return false
-  }
-}
-
-const setMasterVolume = (volume: number): Promise<boolean> =>
-  runWrite(
-    (current) => ({
-      ...current,
-      audio: { ...current.audio, masterVolume: volume }
-    }),
-    () => window.api.devices.setMasterVolume(volume)
-  )
-
-const setOutputVolume = (id: string, volume: number): Promise<boolean> =>
-  runWrite(
-    (current) => ({
-      ...current,
-      audio: {
-        ...current.audio,
-        outputs: current.audio.outputs.map((output) =>
-          output.id === id ? { ...output, volume } : output
-        )
-      }
-    }),
-    () => window.api.devices.setOutputVolume(id, volume)
-  )
-
-const setMuted = (muted: boolean): Promise<boolean> =>
-  runWrite(
-    (current) => ({
-      ...current,
-      audio: { ...current.audio, masterMuted: muted }
-    }),
-    () => window.api.devices.setMuted(muted)
-  )
-
-const setPointerSpeed = (speed: number): Promise<boolean> =>
-  runWrite(
-    (current) => ({
-      ...current,
-      pointer: { ...current.pointer, speed }
-    }),
-    () => window.api.devices.setPointerSpeed(speed)
-  )
-
-/** 恢复默认设置：无论成败都用返回的快照覆盖，失败可能只是部分成功 */
-const reset = async (): Promise<boolean> => {
-  try {
-    const result = await window.api.devices.reset()
-    snapshot.value = normalizeDeviceSnapshot(result.snapshot, platform)
-    if (result.ok) {
-      lastError.value = null
-      return true
-    }
-    lastError.value = result.error ?? '恢复默认设置失败，请稍后重试'
-    return false
-  } catch {
-    lastError.value = '恢复默认设置失败，请稍后重试'
-    return false
   }
 }
 
@@ -198,7 +125,8 @@ const setVisible = (next: boolean): void => {
 
 /**
  * 设备状态 composable：封装与主进程的 IPC 交互、订阅与可见性轮询。
- * 仅在面板可见、页面可见且窗口有焦点时按固定间隔刷新。
+ * 仅在面板可见、页面可见且窗口有焦点时刷新：首次进入全量建立快照，
+ * 之后每 5 秒只刷新 peripherals 电量数据。
  */
 export function useDevices(): UseDevices {
   onMounted(async () => {
@@ -207,7 +135,6 @@ export function useDevices(): UseDevices {
       unsubscribe = window.api.devices.onStateChanged(applyState)
       attachListeners()
     }
-    syncPolling()
     try {
       applyState(await window.api.devices.getState())
     } catch {
@@ -215,12 +142,14 @@ export function useDevices(): UseDevices {
     } finally {
       loaded.value = true
     }
+    syncPolling()
   })
 
   onUnmounted(() => {
     mountedCount = Math.max(0, mountedCount - 1)
     if (mountedCount === 0) {
       visible = false
+      primed = false
       stopTimer()
       detachListeners()
       unsubscribe?.()
@@ -234,11 +163,6 @@ export function useDevices(): UseDevices {
     refreshing,
     lastError,
     setVisible,
-    refresh,
-    setMasterVolume,
-    setOutputVolume,
-    setMuted,
-    setPointerSpeed,
-    reset
+    refresh
   }
 }

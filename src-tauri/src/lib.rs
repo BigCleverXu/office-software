@@ -15,6 +15,7 @@ use modules::news::NewsStore;
 use modules::notes::NoteStore;
 use modules::settings::SettingsStore;
 use modules::sites::{QuickSiteGroupStore, QuickSiteStore};
+use modules::tasks::TaskService;
 use modules::update::{self, UpdateService};
 use modules::water::WaterStore;
 use modules::weather::{self, WeatherService};
@@ -22,7 +23,7 @@ use state::{platform_id, start_alarm_scheduler, AppState};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use tauri::menu::{Menu, MenuItem};
-use tauri::tray::TrayIconBuilder;
+use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
 
 #[tauri::command]
@@ -53,6 +54,14 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     let market = MenuItem::with_id(app, "market", "打开行情", true, None::<&str>)?;
     let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
     let menu = Menu::with_items(app, &[&show, &market, &quit])?;
+    // macOS 使用模板图（黑色 + 透明），menu bar 会按明暗主题自动反色；
+    // 32px @2x 由 tray-icon 统一缩放到 18pt 高度，保证 Retina 清晰度。
+    #[cfg(target_os = "macos")]
+    let icon = tauri::image::Image::from_bytes(include_bytes!(
+        "../../resources/trayTemplate@2x.png"
+    ))?;
+    // 其他平台沿用彩色应用图标，避免黑色模板在深色任务栏不可见。
+    #[cfg(not(target_os = "macos"))]
     let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/32x32.png"))?;
     let _tray = TrayIconBuilder::with_id("main")
         .icon(icon)
@@ -60,6 +69,18 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
         .tooltip("定时提醒")
         .menu(&menu)
         .show_menu_on_left_click(false)
+        .on_tray_icon_event(|tray, event| match event {
+            TrayIconEvent::Click {
+                button: MouseButton::Left,
+                button_state: MouseButtonState::Up,
+                ..
+            } => show_main(tray.app_handle()),
+            TrayIconEvent::DoubleClick {
+                button: MouseButton::Left,
+                ..
+            } => show_main(tray.app_handle()),
+            _ => {}
+        })
         .on_menu_event(|app, event| match event.id.as_ref() {
             "show" => show_main(app),
             "market" => {
@@ -193,11 +214,11 @@ pub fn run() {
             modules::sites::quick_site_groups_open,
             modules::devices::devices_get_state,
             modules::devices::devices_refresh,
-            modules::devices::devices_set_master_volume,
-            modules::devices::devices_set_output_volume,
-            modules::devices::devices_set_muted,
-            modules::devices::devices_set_pointer_speed,
-            modules::devices::devices_reset,
+            modules::tasks::tasks_get_state,
+            modules::tasks::tasks_refresh,
+            modules::tasks::tasks_reveal_path,
+            modules::tasks::tasks_kill_process,
+            modules::tasks::tasks_kill_process_tree,
             modules::update::update_check,
             modules::update::update_download,
             modules::update::update_download_state,
@@ -230,6 +251,7 @@ pub fn run() {
             let weather = Arc::new(WeatherService::new(database.clone()));
             let files = Arc::new(FileService::new(database.clone(), &storage_dir));
             let devices = Arc::new(DeviceService::new());
+            let tasks = Arc::new(TaskService::new());
             let update = Arc::new(UpdateService::new(app.package_info().version.to_string()));
             let sites = QuickSiteStore::new(database.clone());
             let site_groups = QuickSiteGroupStore::new(database.clone());
@@ -253,6 +275,7 @@ pub fn run() {
                 sites,
                 site_groups,
                 devices,
+                tasks,
                 update: update.clone(),
             };
             let alarm_store = state.alarms.clone();

@@ -13,71 +13,142 @@ export type DeviceKind =
   | 'gamepad'
   | 'other'
 
-/** 设备连接方式 */
+/** 设备连接方式；2.4G 无线使用 wireless_24g */
 export type DeviceConnection =
   | 'bluetooth'
-  | 'wireless'
+  | 'wireless_24g'
   | 'usb'
   | 'builtin'
   | 'unknown'
 
+/** 连接方式判定证据来源 */
+export type ConnectionEvidence =
+  | 'system'
+  | 'hidpp'
+  | 'ble_gatt'
+  | 'vendor_report'
+  | 'unknown'
+
+/** 连接方式判定置信度 */
+export type ConnectionConfidence = 'high' | 'medium' | 'low'
+
+/** 设备刷新范围 */
+export type DeviceRefreshScope = 'full' | 'metrics' | 'peripherals'
+
 /** 电池分级 */
 export type BatteryTier = 'critical' | 'low' | 'medium' | 'high' | 'unknown'
 
-/** 单个设备的电量信息 */
-export interface DeviceBattery {
+/** 系统基础信息 */
+export interface SystemInfo {
+  osName: string | null
+  osVersion: string | null
+  kernelVersion: string | null
+  hostName: string | null
+  arch: string
+  uptimeSeconds: number
+}
+
+/** 整机信息 */
+export interface ComputerInfo {
+  manufacturer: string | null
+  model: string | null
+  serial: string | null
+}
+
+/** 主板信息 */
+export interface BaseboardInfo {
+  manufacturer: string | null
+  product: string | null
+  version: string | null
+  serial: string | null
+}
+
+/** BIOS 信息 */
+export interface BiosInfo {
+  vendor: string | null
+  version: string | null
+  releaseDate: string | null
+}
+
+/** CPU 信息 */
+export interface CpuInfo {
+  name: string | null
+  vendor: string | null
+  physicalCores: number | null
+  logicalCores: number | null
+  baseFrequencyMhz: number | null
+  maxFrequencyMhz: number | null
+  l2CacheKb: number | null
+  l3CacheKb: number | null
+  socket: string | null
+}
+
+/** 硬件信息聚合 */
+export interface HardwareInfo {
+  computer: ComputerInfo | null
+  baseboard: BaseboardInfo | null
+  bios: BiosInfo | null
+  cpu: CpuInfo | null
+}
+
+/** 内存使用信息 */
+export interface MemoryInfo {
+  totalBytes: number
+  usedBytes: number
+  availableBytes: number
+  usagePercent: number
+  swapTotalBytes: number
+  swapUsedBytes: number
+}
+
+/** 单个磁盘信息 */
+export interface DiskInfo {
+  mountPoint: string
+  name: string
+  fileSystem: string
+  totalBytes: number
+  availableBytes: number
+  usedBytes: number
+  usagePercent: number
+  removable: boolean
+}
+
+/** 连接信息（类型 + 证据 + 置信度） */
+export interface ConnectionInfo {
+  type: DeviceConnection
+  evidence: ConnectionEvidence
+  confidence: ConnectionConfidence
+}
+
+/** 外设电量信息 */
+export interface BatteryInfo {
   /** 电量百分比 0–100；不支持上报时为 null */
   percent: number | null
   /** 是否正在充电 */
   charging: boolean
+  /** 电量来源标识（system_profiler / classic_bt / ble_gatt / hidpp 等） */
+  source: string
+  /** 电量读取时间戳（毫秒）；未知时为 null */
+  updatedAt: number | null
+  /** 是否为上一轮保留的最后已知值 */
+  stale: boolean
 }
 
-/** 单个设备信息 */
-export interface DeviceInfo {
+/** 外接外设信息 */
+export interface PeripheralInfo {
   id: string
   name: string
   kind: DeviceKind
-  connection: DeviceConnection
+  connection: ConnectionInfo
   /** 厂商；未知时为 null */
   vendor: string | null
   /** 型号；未知时为 null */
   model: string | null
+  /** 序列号；未知时为 null */
+  serial: string | null
   connected: boolean
   /** 电池信息；不支持或未读取到时为 null */
-  battery: DeviceBattery | null
-}
-
-/** 音频输出设备 */
-export interface AudioOutputDevice {
-  id: string
-  name: string
-  isDefault: boolean
-  /** 音量百分比；不可读取时为 null */
-  volume: number | null
-  muted: boolean
-  /** 是否支持单独调节音量 */
-  controllable: boolean
-}
-
-/** 音频状态快照 */
-export interface AudioSnapshot {
-  /** 系统主音量百分比；不可读取时为 null */
-  masterVolume: number | null
-  masterMuted: boolean
-  outputs: AudioOutputDevice[]
-  /** 平台是否支持逐设备音量调节 */
-  perDeviceSupported: boolean
-}
-
-/** 指针速度快照 */
-export interface PointerSnapshot {
-  /** 当前指针速度；不可读取时为 null */
-  speed: number | null
-  min: number
-  max: number
-  step: number
-  /** 平台是否支持调节指针速度 */
-  supported: boolean
+  battery: BatteryInfo | null
 }
 
 /** 设备页整体状态 */
@@ -92,11 +163,13 @@ export interface DeviceSnapshot {
   platform: string
   supported: boolean
   status: DeviceStatus
-  devices: DeviceInfo[]
+  system: SystemInfo | null
+  hardware: HardwareInfo | null
+  memory: MemoryInfo | null
+  disks: DiskInfo[]
+  peripherals: PeripheralInfo[]
   /** 本次扫描被过滤掉的内部 / 虚拟设备容器数 */
   hiddenDeviceCount: number
-  audio: AudioSnapshot
-  pointer: PointerSnapshot
   /** 本次读取的告警信息（平台限制等） */
   warnings: string[]
   /** 最近一次成功刷新的时间戳（毫秒） */
@@ -109,21 +182,10 @@ export interface DeviceState {
   snapshot: DeviceSnapshot
 }
 
-export interface DeviceActionResult {
-  ok: boolean
-  error?: string
-  snapshot: DeviceSnapshot
-}
-
 /** IPC 通道 */
 export const DEVICE_CHANNELS = {
   getState: 'devices:get-state',
   refresh: 'devices:refresh',
-  setMasterVolume: 'devices:set-master-volume',
-  setOutputVolume: 'devices:set-output-volume',
-  setMuted: 'devices:set-muted',
-  setPointerSpeed: 'devices:set-pointer-speed',
-  reset: 'devices:reset',
   stateChanged: 'devices:state-changed'
 } as const
 
@@ -141,7 +203,7 @@ export const DEVICE_KIND_LABELS: Record<DeviceKind, string> = {
 /** 设备连接方式名称映射 */
 export const DEVICE_CONNECTION_LABELS: Record<DeviceConnection, string> = {
   bluetooth: '蓝牙',
-  wireless: '2.4G 无线',
+  wireless_24g: '2.4G 无线',
   usb: 'USB',
   builtin: '内置',
   unknown: '未知'
@@ -163,25 +225,9 @@ export const BATTERY_LOW_MAX = 20
 /** 电量正常的百分比上限（含） */
 export const BATTERY_MEDIUM_MAX = 60
 
-/** Windows 指针速度区间 */
-export const POINTER_MIN_WINDOWS = 1
-export const POINTER_MAX_WINDOWS = 20
-/** macOS 指针速度区间 */
-export const POINTER_MIN_MAC = 0
-export const POINTER_MAX_MAC = 3
+/** 设备电量轮询间隔（毫秒）：面板可见时同步已连接设备的电量 */
+export const DEVICE_REFRESH_INTERVAL_MS = 5000
 
-/** 主音量默认值（百分比） */
-export const DEFAULT_MASTER_VOLUME = 100
-
-/** 设备状态轮询间隔 */
-export const DEVICE_REFRESH_INTERVAL_MS = 10000
-
-/** macOS 不支持逐设备音量的提示文案 */
-export const DEVICE_WARNING_MAC_VOLUME =
-  'macOS 不支持单独调节每个输出设备的音量，仅可调节系统主音量'
-/** macOS 指针速度需重新登录生效的提示文案 */
-export const DEVICE_WARNING_MAC_POINTER =
-  'macOS 的指针速度设置可能需要重新登录后才会生效'
 /** 平台不支持设备管理的提示文案 */
 export const DEVICE_WARNING_UNSUPPORTED = '当前平台暂不支持设备管理'
 
@@ -193,15 +239,26 @@ const DEVICE_STATUSES: readonly DeviceStatus[] = [
   'failed'
 ]
 
+/** 合法连接证据白名单 */
+const CONNECTION_EVIDENCES: readonly ConnectionEvidence[] = [
+  'system',
+  'hidpp',
+  'ble_gatt',
+  'vendor_report',
+  'unknown'
+]
+
+/** 合法置信度白名单 */
+const CONNECTION_CONFIDENCES: readonly ConnectionConfidence[] = [
+  'high',
+  'medium',
+  'low'
+]
+
 /** preload 暴露给渲染层的设备 API */
 export interface DeviceApi {
   getState(): Promise<DeviceState>
-  refresh(): Promise<DeviceState>
-  setMasterVolume(volume: number): Promise<DeviceActionResult>
-  setOutputVolume(id: string, volume: number): Promise<DeviceActionResult>
-  setMuted(muted: boolean): Promise<DeviceActionResult>
-  setPointerSpeed(speed: number): Promise<DeviceActionResult>
-  reset(): Promise<DeviceActionResult>
+  refresh(scope?: DeviceRefreshScope): Promise<DeviceState>
   onStateChanged(callback: (state: DeviceState) => void): () => void
 }
 
@@ -212,7 +269,9 @@ export interface DeviceApi {
  * 因此 0 一定落在 'critical'（不因假值判断走 unknown）；上限含等号：
  * ≤ 10 为 critical，≤ 20 为 low，≤ 60 为 medium，> 60 为 high。
  */
-export function batteryTierOf(battery: DeviceBattery | null): BatteryTier {
+export function batteryTierOf(
+  battery: { percent: number | null } | null
+): BatteryTier {
   if (!battery) {
     return 'unknown'
   }
@@ -236,7 +295,7 @@ export function batteryTierOf(battery: DeviceBattery | null): BatteryTier {
 /**
  * 电池分级文案。
  *
- * critical / low 额外给出行动建议；medium / high / unknown 直接复用分级名称。
+ * critical / low 额外给出行动建议；medium / high / unknown 直接复用分层名称。
  */
 export function batteryHintOf(tier: BatteryTier): string {
   switch (tier) {
@@ -252,97 +311,27 @@ export function batteryHintOf(tier: BatteryTier): string {
 }
 
 /**
- * 音量归一化：非有限数（含非 number 类型）返回 null；
- * 其余四舍五入后限制在 0–100。
- */
-export function clampVolume(value: unknown): number | null {
-  if (typeof value !== 'number' || !Number.isFinite(value)) {
-    return null
-  }
-  return Math.min(100, Math.max(0, Math.round(value)))
-}
-
-/** 指针速度校验：必须为有限数且大于 0（用于主进程入参校验） */
-export function isValidPointerSpeed(value: unknown): boolean {
-  return typeof value === 'number' && Number.isFinite(value) && value > 0
-}
-
-/**
- * 指针速度转百分比。
+ * 有电量设备过滤。
  *
- * speed 为 null / 非有限数，或区间非法（min / max 非有限数、max ≤ min）时返回 null；
- * 结果先限制在 0–100，再四舍五入为整数。
+ * 仅保留 connected === true、battery 非 null 且 battery.percent 非 null 的设备，
+ * 并保持入参顺序。非数组输入返回空数组，数组中的 null / 非对象元素直接跳过。
  */
-export function pointerSpeedToPercent(
-  speed: number | null,
-  min: number,
-  max: number
-): number | null {
-  if (speed === null || !Number.isFinite(speed)) {
-    return null
+export function batteryDevicesOf(
+  peripherals: PeripheralInfo[]
+): PeripheralInfo[] {
+  if (!Array.isArray(peripherals)) {
+    return []
   }
-  if (!Number.isFinite(min) || !Number.isFinite(max) || max <= min) {
-    return null
-  }
-  const ratio = ((speed - min) / (max - min)) * 100
-  return Math.round(Math.min(100, Math.max(0, ratio)))
+  return peripherals.filter(
+    (peripheral): peripheral is PeripheralInfo =>
+      Boolean(peripheral) &&
+      peripheral.connected === true &&
+      peripheral.battery !== null &&
+      peripheral.battery.percent !== null
+  )
 }
 
-/**
- * 指针百分比转速度。
- *
- * percent / min / max / step 非有限数，或区间非法（max ≤ min）、step ≤ 0 时返回 null；
- * 百分比先限制在 0–100，换算后按 step 对齐到最近的整数倍并限制在 [min, max]。
- * step ≥ 1（Windows）返回整数，step < 1（macOS 0.01）保留两位小数。
- */
-export function pointerPercentToSpeed(
-  percent: number,
-  min: number,
-  max: number,
-  step: number
-): number | null {
-  if (!Number.isFinite(percent)) {
-    return null
-  }
-  if (
-    !Number.isFinite(min) ||
-    !Number.isFinite(max) ||
-    !Number.isFinite(step) ||
-    max <= min ||
-    step <= 0
-  ) {
-    return null
-  }
-  const ratio = Math.min(100, Math.max(0, percent)) / 100
-  const raw = min + ratio * (max - min)
-  const totalSteps = Math.floor((max - min) / step + 1e-9)
-  const index = Math.min(totalSteps, Math.max(0, Math.round((raw - min) / step)))
-  const value = min + index * step
-  return step >= 1 ? Math.round(value) : Math.round(value * 100) / 100
-}
-
-/** 空音频快照：主音量与输出列表均不可读 */
-export function createEmptyAudioSnapshot(): AudioSnapshot {
-  return {
-    masterVolume: null,
-    masterMuted: false,
-    outputs: [],
-    perDeviceSupported: false
-  }
-}
-
-/** 空指针快照：默认按 Windows 区间展示，标记为不支持调节 */
-export function createEmptyPointerSnapshot(): PointerSnapshot {
-  return {
-    speed: null,
-    min: POINTER_MIN_WINDOWS,
-    max: POINTER_MAX_WINDOWS,
-    step: 1,
-    supported: false
-  }
-}
-
-/** 空设备快照：supported 默认为 true，时间戳为 null */
+/** 空设备快照：supported 默认为 true，时间戳与各数据段为 null / 空 */
 export function createEmptyDeviceSnapshot(
   platform: string,
   status: DeviceStatus = 'loading'
@@ -351,10 +340,12 @@ export function createEmptyDeviceSnapshot(
     platform,
     supported: true,
     status,
-    devices: [],
+    system: null,
+    hardware: null,
+    memory: null,
+    disks: [],
+    peripherals: [],
     hiddenDeviceCount: 0,
-    audio: createEmptyAudioSnapshot(),
-    pointer: createEmptyPointerSnapshot(),
     warnings: [],
     updatedAt: null,
     updatedAtLabel: null
@@ -384,6 +375,28 @@ function asBoolean(value: unknown): boolean {
   return typeof value === 'boolean' ? value : false
 }
 
+/** 非负有限数：否则返回 null */
+function asNonNegativeNumber(value: unknown): number | null {
+  return typeof value === 'number' && Number.isFinite(value) && value >= 0
+    ? value
+    : null
+}
+
+/** 非负整数：非有限数或负数返回 null，否则向下取整 */
+function asNonNegativeInteger(value: unknown): number | null {
+  const number = asNonNegativeNumber(value)
+  return number === null ? null : Math.floor(number)
+}
+
+/** 百分比归一化：非有限数回退 0，其余限制在 0–100 */
+function asPercent(value: unknown): number {
+  const number = asNonNegativeNumber(value)
+  if (number === null) {
+    return 0
+  }
+  return Math.min(100, number)
+}
+
 /** 设备类别归一化：非法值回退为 'other' */
 function asDeviceKind(value: unknown): DeviceKind {
   return typeof value === 'string' && value in DEVICE_KIND_LABELS
@@ -398,6 +411,22 @@ function asDeviceConnection(value: unknown): DeviceConnection {
     : 'unknown'
 }
 
+/** 连接证据归一化：非法值回退为 'unknown' */
+function asConnectionEvidence(value: unknown): ConnectionEvidence {
+  return typeof value === 'string' &&
+    (CONNECTION_EVIDENCES as readonly string[]).includes(value)
+    ? (value as ConnectionEvidence)
+    : 'unknown'
+}
+
+/** 置信度归一化：非法值回退为 'low' */
+function asConnectionConfidence(value: unknown): ConnectionConfidence {
+  return typeof value === 'string' &&
+    (CONNECTION_CONFIDENCES as readonly string[]).includes(value)
+    ? (value as ConnectionConfidence)
+    : 'low'
+}
+
 /** 状态归一化：仅接受四个合法值，否则回退为 'failed' */
 function asDeviceStatus(value: unknown): DeviceStatus {
   return typeof value === 'string' &&
@@ -406,12 +435,148 @@ function asDeviceStatus(value: unknown): DeviceStatus {
     : 'failed'
 }
 
-/** 电量归一化：percent 仅接受 0–100 的有限数，其余（含 null）保持 null */
-function normalizeBattery(raw: unknown): DeviceBattery | null {
+/** 系统信息归一化：非对象返回 null */
+function normalizeSystemInfo(raw: unknown): SystemInfo | null {
   if (!raw || typeof raw !== 'object') {
     return null
   }
-  const source = raw as Partial<DeviceBattery>
+  const source = raw as Partial<Record<keyof SystemInfo, unknown>>
+  return {
+    osName: asNullableString(source.osName),
+    osVersion: asNullableString(source.osVersion),
+    kernelVersion: asNullableString(source.kernelVersion),
+    hostName: asNullableString(source.hostName),
+    arch: asString(source.arch),
+    uptimeSeconds: asNonNegativeNumber(source.uptimeSeconds) ?? 0
+  }
+}
+
+/** 整机信息归一化：非对象返回 null */
+function normalizeComputerInfo(raw: unknown): ComputerInfo | null {
+  if (!raw || typeof raw !== 'object') {
+    return null
+  }
+  const source = raw as Partial<Record<keyof ComputerInfo, unknown>>
+  return {
+    manufacturer: asNullableString(source.manufacturer),
+    model: asNullableString(source.model),
+    serial: asNullableString(source.serial)
+  }
+}
+
+/** 主板信息归一化：非对象返回 null */
+function normalizeBaseboardInfo(raw: unknown): BaseboardInfo | null {
+  if (!raw || typeof raw !== 'object') {
+    return null
+  }
+  const source = raw as Partial<Record<keyof BaseboardInfo, unknown>>
+  return {
+    manufacturer: asNullableString(source.manufacturer),
+    product: asNullableString(source.product),
+    version: asNullableString(source.version),
+    serial: asNullableString(source.serial)
+  }
+}
+
+/** BIOS 信息归一化：非对象返回 null */
+function normalizeBiosInfo(raw: unknown): BiosInfo | null {
+  if (!raw || typeof raw !== 'object') {
+    return null
+  }
+  const source = raw as Partial<Record<keyof BiosInfo, unknown>>
+  return {
+    vendor: asNullableString(source.vendor),
+    version: asNullableString(source.version),
+    releaseDate: asNullableString(source.releaseDate)
+  }
+}
+
+/** CPU 信息归一化：非法数值回退 null */
+function normalizeCpuInfo(raw: unknown): CpuInfo | null {
+  if (!raw || typeof raw !== 'object') {
+    return null
+  }
+  const source = raw as Partial<Record<keyof CpuInfo, unknown>>
+  return {
+    name: asNullableString(source.name),
+    vendor: asNullableString(source.vendor),
+    physicalCores: asNonNegativeInteger(source.physicalCores),
+    logicalCores: asNonNegativeInteger(source.logicalCores),
+    baseFrequencyMhz: asNonNegativeNumber(source.baseFrequencyMhz),
+    maxFrequencyMhz: asNonNegativeNumber(source.maxFrequencyMhz),
+    l2CacheKb: asNonNegativeInteger(source.l2CacheKb),
+    l3CacheKb: asNonNegativeInteger(source.l3CacheKb),
+    socket: asNullableString(source.socket)
+  }
+}
+
+/** 硬件信息归一化：非对象返回 null，各子段独立校验 */
+function normalizeHardwareInfo(raw: unknown): HardwareInfo | null {
+  if (!raw || typeof raw !== 'object') {
+    return null
+  }
+  const source = raw as Partial<Record<keyof HardwareInfo, unknown>>
+  return {
+    computer: normalizeComputerInfo(source.computer),
+    baseboard: normalizeBaseboardInfo(source.baseboard),
+    bios: normalizeBiosInfo(source.bios),
+    cpu: normalizeCpuInfo(source.cpu)
+  }
+}
+
+/** 内存信息归一化：非法数值回退 0，使用率限制在 0–100 */
+function normalizeMemoryInfo(raw: unknown): MemoryInfo | null {
+  if (!raw || typeof raw !== 'object') {
+    return null
+  }
+  const source = raw as Partial<Record<keyof MemoryInfo, unknown>>
+  return {
+    totalBytes: asNonNegativeNumber(source.totalBytes) ?? 0,
+    usedBytes: asNonNegativeNumber(source.usedBytes) ?? 0,
+    availableBytes: asNonNegativeNumber(source.availableBytes) ?? 0,
+    usagePercent: asPercent(source.usagePercent),
+    swapTotalBytes: asNonNegativeNumber(source.swapTotalBytes) ?? 0,
+    swapUsedBytes: asNonNegativeNumber(source.swapUsedBytes) ?? 0
+  }
+}
+
+/** 磁盘信息归一化：非对象元素返回 null（由调用方过滤） */
+function normalizeDiskInfo(raw: unknown): DiskInfo | null {
+  if (!raw || typeof raw !== 'object') {
+    return null
+  }
+  const source = raw as Partial<Record<keyof DiskInfo, unknown>>
+  return {
+    mountPoint: asString(source.mountPoint),
+    name: asString(source.name),
+    fileSystem: asString(source.fileSystem),
+    totalBytes: asNonNegativeNumber(source.totalBytes) ?? 0,
+    availableBytes: asNonNegativeNumber(source.availableBytes) ?? 0,
+    usedBytes: asNonNegativeNumber(source.usedBytes) ?? 0,
+    usagePercent: asPercent(source.usagePercent),
+    removable: asBoolean(source.removable)
+  }
+}
+
+/** 连接信息归一化：始终返回合法对象，非法值回退 unknown / low */
+function normalizeConnectionInfo(raw: unknown): ConnectionInfo {
+  if (!raw || typeof raw !== 'object') {
+    return { type: 'unknown', evidence: 'unknown', confidence: 'low' }
+  }
+  const source = raw as Partial<Record<keyof ConnectionInfo, unknown>>
+  return {
+    type: asDeviceConnection(source.type),
+    evidence: asConnectionEvidence(source.evidence),
+    confidence: asConnectionConfidence(source.confidence)
+  }
+}
+
+/** 电量信息归一化：非对象返回 null，非法 percent 回退 null */
+function normalizeBatteryInfo(raw: unknown): BatteryInfo | null {
+  if (!raw || typeof raw !== 'object') {
+    return null
+  }
+  const source = raw as Partial<Record<keyof BatteryInfo, unknown>>
   const percent =
     typeof source.percent === 'number' &&
     Number.isFinite(source.percent) &&
@@ -419,106 +584,46 @@ function normalizeBattery(raw: unknown): DeviceBattery | null {
     source.percent <= 100
       ? source.percent
       : null
-  return { percent, charging: asBoolean(source.charging) }
+  const updatedAt =
+    typeof source.updatedAt === 'number' &&
+    Number.isFinite(source.updatedAt) &&
+    source.updatedAt > 0
+      ? source.updatedAt
+      : null
+  return {
+    percent,
+    charging: asBoolean(source.charging),
+    source: asString(source.source),
+    updatedAt,
+    stale: asBoolean(source.stale)
+  }
 }
 
-/** 单个设备归一化：非对象元素返回 null（由调用方过滤） */
-function normalizeDeviceInfo(raw: unknown): DeviceInfo | null {
+/** 外设信息归一化：非对象元素返回 null（由调用方过滤） */
+function normalizePeripheralInfo(raw: unknown): PeripheralInfo | null {
   if (!raw || typeof raw !== 'object') {
     return null
   }
-  const source = raw as Partial<Record<keyof DeviceInfo, unknown>>
+  const source = raw as Partial<Record<keyof PeripheralInfo, unknown>>
   return {
     id: asString(source.id),
     name: asString(source.name),
     kind: asDeviceKind(source.kind),
-    connection: asDeviceConnection(source.connection),
+    connection: normalizeConnectionInfo(source.connection),
     vendor: asNullableString(source.vendor),
     model: asNullableString(source.model),
+    serial: asNullableString(source.serial),
     connected: asBoolean(source.connected),
-    battery: normalizeBattery(source.battery)
+    battery: normalizeBatteryInfo(source.battery)
   }
-}
-
-/** 输出设备归一化：非对象元素返回 null（由调用方过滤） */
-function normalizeAudioOutput(raw: unknown): AudioOutputDevice | null {
-  if (!raw || typeof raw !== 'object') {
-    return null
-  }
-  const source = raw as Partial<Record<keyof AudioOutputDevice, unknown>>
-  return {
-    id: asString(source.id),
-    name: asString(source.name),
-    isDefault: asBoolean(source.isDefault),
-    volume: clampVolume(source.volume),
-    muted: asBoolean(source.muted),
-    controllable: asBoolean(source.controllable)
-  }
-}
-
-/** 音频快照归一化：非法输入回退为空快照 */
-function normalizeAudioSnapshot(raw: unknown): AudioSnapshot {
-  if (!raw || typeof raw !== 'object') {
-    return createEmptyAudioSnapshot()
-  }
-  const source = raw as Partial<Record<keyof AudioSnapshot, unknown>>
-  const outputs: AudioOutputDevice[] = []
-  if (Array.isArray(source.outputs)) {
-    for (const item of source.outputs) {
-      const output = normalizeAudioOutput(item)
-      if (output) {
-        outputs.push(output)
-      }
-    }
-  }
-  return {
-    masterVolume: clampVolume(source.masterVolume),
-    masterMuted: asBoolean(source.masterMuted),
-    outputs,
-    perDeviceSupported: asBoolean(source.perDeviceSupported)
-  }
-}
-
-/** 指针快照归一化：区间非法时回退为 Windows 默认区间 */
-function normalizePointerSnapshot(raw: unknown): PointerSnapshot {
-  if (!raw || typeof raw !== 'object') {
-    return createEmptyPointerSnapshot()
-  }
-  const source = raw as Partial<Record<keyof PointerSnapshot, unknown>>
-  const speed = isValidPointerSpeed(source.speed)
-    ? (source.speed as number)
-    : null
-  const min =
-    typeof source.min === 'number' && Number.isFinite(source.min)
-      ? source.min
-      : POINTER_MIN_WINDOWS
-  const max =
-    typeof source.max === 'number' && Number.isFinite(source.max)
-      ? source.max
-      : POINTER_MAX_WINDOWS
-  const step =
-    typeof source.step === 'number' && Number.isFinite(source.step)
-      ? source.step
-      : 1
-  if (!(min >= 0 && max > min && step > 0)) {
-    return {
-      speed,
-      min: POINTER_MIN_WINDOWS,
-      max: POINTER_MAX_WINDOWS,
-      step: 1,
-      supported: asBoolean(source.supported)
-    }
-  }
-  return { speed, min, max, step, supported: asBoolean(source.supported) }
 }
 
 /**
  * 设备快照防御式归一化（渲染层兜底）。
  *
  * 非对象输入返回 createEmptyDeviceSnapshot(platform, 'failed')；其余字段逐个校验：
- * 字符串字段非字符串回退为 ''（vendor / model 回退为 null），布尔字段非布尔回退为
- * false，devices / warnings 仅在数组时保留（warnings 额外过滤非字符串），
- * hiddenDeviceCount 仅接受非负有限数并向下取整，其余回退 0，
+ * system / hardware / memory 非对象回退为 null，disks / peripherals 仅在数组时保留并
+ * 过滤非法元素，warnings 过滤非字符串，hiddenDeviceCount 仅接受非负有限数并向下取整，
  * updatedAt 非正数或非有限数回退为 null 并由 formatClockTime 重新计算标签，
  * status 非法回退为 'failed'。platform 优先取原始数据中的非空字符串，否则用入参。
  */
@@ -531,12 +636,21 @@ export function normalizeDeviceSnapshot(
   }
   const source = raw as Partial<Record<keyof DeviceSnapshot, unknown>>
   const platformValue = asString(source.platform)
-  const devices: DeviceInfo[] = []
-  if (Array.isArray(source.devices)) {
-    for (const item of source.devices) {
-      const device = normalizeDeviceInfo(item)
-      if (device) {
-        devices.push(device)
+  const disks: DiskInfo[] = []
+  if (Array.isArray(source.disks)) {
+    for (const item of source.disks) {
+      const disk = normalizeDiskInfo(item)
+      if (disk) {
+        disks.push(disk)
+      }
+    }
+  }
+  const peripherals: PeripheralInfo[] = []
+  if (Array.isArray(source.peripherals)) {
+    for (const item of source.peripherals) {
+      const peripheral = normalizePeripheralInfo(item)
+      if (peripheral) {
+        peripherals.push(peripheral)
       }
     }
   }
@@ -564,10 +678,12 @@ export function normalizeDeviceSnapshot(
     platform: platformValue.length > 0 ? platformValue : platform,
     supported: asBoolean(source.supported),
     status: asDeviceStatus(source.status),
-    devices,
+    system: normalizeSystemInfo(source.system),
+    hardware: normalizeHardwareInfo(source.hardware),
+    memory: normalizeMemoryInfo(source.memory),
+    disks,
+    peripherals,
     hiddenDeviceCount,
-    audio: normalizeAudioSnapshot(source.audio),
-    pointer: normalizePointerSnapshot(source.pointer),
     warnings,
     updatedAt,
     updatedAtLabel: formatDeviceUpdatedLabel(updatedAt)

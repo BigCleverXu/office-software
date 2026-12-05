@@ -95,7 +95,10 @@ pub fn enumerate(drive: &str, start: u64) -> Result<EnumeratePage, String> {
     }
     Ok(EnumeratePage {
         records,
-        next: value.get("next").and_then(|item| item.as_u64()).unwrap_or(0),
+        next: value
+            .get("next")
+            .and_then(|item| item.as_u64())
+            .unwrap_or(0),
     })
 }
 
@@ -144,7 +147,10 @@ pub fn read_usn(drive: &str, journal: u64, start: u64) -> Result<UsnPage, String
             .and_then(|item| item.as_u64())
             .unwrap_or(0),
         records,
-        next: value.get("next").and_then(|item| item.as_u64()).unwrap_or(0),
+        next: value
+            .get("next")
+            .and_then(|item| item.as_u64())
+            .unwrap_or(0),
     })
 }
 
@@ -172,7 +178,13 @@ pub fn run_elevated(argument: &str) -> Result<(), String> {
         argument
     );
     let status = Command::new("powershell")
-        .args(["-NoProfile", "-ExecutionPolicy", "Bypass", "-Command", &script])
+        .args([
+            "-NoProfile",
+            "-ExecutionPolicy",
+            "Bypass",
+            "-Command",
+            &script,
+        ])
         .status()
         .map_err(|error| error.to_string())?;
     if status.success() {
