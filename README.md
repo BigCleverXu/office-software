@@ -21,12 +21,12 @@
 | 热点   | 聚合 22 个平台的热点新闻，可自选订阅哪些平台                                                                                                                                                |
 | 便签   | 本地记录、分类管理、批量整理、置顶与检索                                                                                                                                                    |
 | 搜索   | 启动后自动扫描本机全部本地磁盘并常驻内存索引，百万级文件毫秒级出结果；不设固定索引条数上限，超软阈值仅提示；空格 / Enter 即时预览，Windows 首次启动自动安装 NTFS 索引服务（一次管理员授权） |
-| 设备   | 查看系统 / 主板 / CPU / 内存 / 磁盘信息与外接设备清单；按蓝牙 / USB / 2.4G 分组展示连接方式与电量                                                                                           |
+| 设备   | 查看系统 / 主板 / CPU / 内存 / 磁盘信息与外接设备清单；按蓝牙 / USB / 2.4G 分组展示连接方式与电量；Windows 支持 Razer 2.4G 鼠标电量                                                                 |
 | 网站   | 常用网站快捷打开，一个站点可同时指定多个浏览器 / 角色并一次全部打开；支持编组批量启动                                                                                                       |
 | 游戏   | 纯单机小游戏：像素风「恐龙快跑」与「管道鸟」                                                                                                                                                |
 | 设置   | 分类管理开机自启、主题、模块显示、数据目录与备份、检查更新                                                                                                                                  |
 
-设备模块数据源：macOS 使用 `system_profiler` / `ioreg` 采集硬件与蓝牙电量；macOS 暂时禁用 Logitech HID++ 2.4G 扫描（hidapi/IOHIDManager 在后台线程会触发 SIGTRAP 闪退，改由独立方案验证后再恢复），Windows 使用 `sysinfo` / WMI / SetupAPI（PowerShell 兜底）与 BLE GATT / HID++。2.4G 连接属于启发式识别，界面会以「推断」标注；macOS 下 2.4G 设备电量暂不可用。
+设备模块数据源：macOS 使用 `system_profiler` / `ioreg` 采集硬件与蓝牙电量；macOS 暂时禁用 Logitech HID++ 2.4G 扫描（hidapi/IOHIDManager 在后台线程会触发 SIGTRAP 闪退，改由独立方案验证后再恢复），Windows 使用 `sysinfo` / WMI / SetupAPI（PowerShell 兜底）与 BLE GATT / HID++。Windows 额外支持 Razer 2.4G 鼠标（VID `0x1532`）：通过 HID 厂商报告读取电量（命令 `0x07/0x80`）与充电状态（`0x07/0x84`）；若设备已识别但电量命令超时、忙或不支持，仍会显示设备并标注「电量暂不可用」，不展示虚假百分比，其他无电量设备照常隐藏。2.4G 连接属于启发式识别，界面会以「推断」标注；macOS 下 2.4G 设备电量暂不可用，HID++ 保持禁用。
 
 ## 技术栈
 
@@ -162,6 +162,7 @@ pnpm tauri build
 实现与验证过程中确认的差异，详见 [功能一致性测试报告](docs/PARITY-TEST-REPORT.md)：
 
 - 设备模块 macOS 功能完整；Windows 为 PowerShell 基础枚举，逐设备音量等能力尚未完全对齐；Linux 提示不支持（与原版一致）。
+- Windows Razer 2.4G 鼠标电量依赖厂商 HID 报告（VID `0x1532`，命令 `0x07/0x80`、`0x07/0x84`），部分型号或 Synapse 独占访问下可能读取失败；失败时卡片显示「电量暂不可用」。macOS 不启用 Razer HID，HID++ 仍保持禁用。
 - 系统通知点击后唤起窗口依赖系统行为；价格提醒通知点击直达行情页的定向跳转在部分平台可能仅激活应用。
 - Windows 使用无边框窗口 + 自绘最小化 / 最大化 / 关闭控件，macOS / Linux 保留原生标题栏；Windows 实机回归尚未执行。
 - 天气城市联想已切换至 Open-Meteo Geocoding 接口；热点接口在测试时返回 502，为第三方服务状态。

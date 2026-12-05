@@ -313,8 +313,11 @@ export function batteryHintOf(tier: BatteryTier): string {
 /**
  * 有电量设备过滤。
  *
- * 仅保留 connected === true、battery 非 null 且 battery.percent 非 null 的设备，
- * 并保持入参顺序。非数组输入返回空数组，数组中的 null / 非对象元素直接跳过。
+ * 保留 connected === true、battery 非空，且满足以下之一的设备：
+ * - battery.percent 非空（正常上报电量）；
+ * - battery.source === 'razer_hid'（Razer 2.4G 识别成功但电量读取失败，需降级展示）。
+ * 并保持入参顺序。非数组输入返回空数组，数组中的 null / 非对象元素与
+ * battery 为 undefined 的元素直接跳过。
  */
 export function batteryDevicesOf(
   peripherals: PeripheralInfo[]
@@ -322,13 +325,19 @@ export function batteryDevicesOf(
   if (!Array.isArray(peripherals)) {
     return []
   }
-  return peripherals.filter(
-    (peripheral): peripheral is PeripheralInfo =>
-      Boolean(peripheral) &&
-      peripheral.connected === true &&
-      peripheral.battery !== null &&
-      peripheral.battery.percent !== null
-  )
+  return peripherals.filter((peripheral): peripheral is PeripheralInfo => {
+    if (
+      !peripheral ||
+      peripheral.connected !== true ||
+      peripheral.battery == null
+    ) {
+      return false
+    }
+    return (
+      peripheral.battery.percent != null ||
+      peripheral.battery.source === 'razer_hid'
+    )
+  })
 }
 
 /** 空设备快照：supported 默认为 true，时间戳与各数据段为 null / 空 */

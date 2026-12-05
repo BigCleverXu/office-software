@@ -82,6 +82,8 @@ mod windows;
 mod windows_mapping;
 // Logitech HID++ 2.0：使用 hidapi，协议解析与扫描均为跨平台实现。
 mod hidpp;
+// Razer 2.4G 电量：协议纯函数跨平台可测，HID 采集仅在 Windows 编译。
+mod razer;
 
 #[cfg(any(target_os = "macos", target_os = "windows"))]
 fn collect_platform() -> Section<PeripheralScan> {

@@ -39,9 +39,19 @@ const battery = computed(() => props.peripheral.battery)
 
 const percent = computed(() => battery.value?.percent ?? null)
 
-const percentValue = computed(() => percent.value ?? 0)
+/** 是否可展示真实电量；null / 非有限数进入「电量暂不可用」降级分支 */
+const hasPercent = computed(() => {
+  const value = percent.value
+  return value !== null && Number.isFinite(value)
+})
 
-const percentText = computed(() => `${Math.round(percentValue.value)}%`)
+const percentValue = computed(() =>
+  hasPercent.value ? (percent.value ?? 0) : 0
+)
+
+const percentText = computed(() =>
+  hasPercent.value ? `${Math.round(percent.value ?? 0)}%` : ''
+)
 
 const tier = computed<BatteryTier>(() => batteryTierOf(battery.value))
 
@@ -53,6 +63,19 @@ const showHint = computed(
 )
 
 const hint = computed(() => (showHint.value ? batteryHintOf(tier.value) : ''))
+
+/** 电量不可用提示：2.4G 设备（含 Razer 降级卡片）额外说明连接状态 */
+const unavailableText = computed(() =>
+  props.peripheral.connection.type === 'wireless_24g'
+    ? '2.4G 已连接，电量暂不可用'
+    : '电量暂不可用'
+)
+
+const unavailableTone = computed(() =>
+  props.peripheral.connection.type === 'wireless_24g'
+    ? 'text-amber-600 dark:text-amber-400'
+    : 'text-muted-foreground'
+)
 
 /** 百分比文字颜色：严重不足用危险色，偏低用琥珀色 */
 const percentTone = computed(() => {
@@ -103,7 +126,7 @@ const hintTone = computed(() => {
           {{ displayName }}
         </span>
 
-        <div class="flex shrink-0 items-center gap-2">
+        <div v-if="hasPercent" class="flex shrink-0 items-center gap-2">
           <span
             v-if="charging"
             class="text-muted-foreground flex items-center gap-1 text-xs"
@@ -120,14 +143,20 @@ const hintTone = computed(() => {
         </div>
       </div>
 
-      <Progress
-        :model-value="percentValue"
-        class="h-1.5"
-        :class="barClass"
-        :aria-label="`${displayName}电量 ${percentText}`"
-      />
+      <template v-if="hasPercent">
+        <Progress
+          :model-value="percentValue"
+          class="h-1.5"
+          :class="barClass"
+          :aria-label="`${displayName}电量 ${percentText}`"
+        />
 
-      <span v-if="showHint" class="text-xs" :class="hintTone">{{ hint }}</span>
+        <span v-if="showHint" class="text-xs" :class="hintTone">{{ hint }}</span>
+      </template>
+
+      <span v-else class="text-xs" :class="unavailableTone">
+        {{ unavailableText }}
+      </span>
     </CardContent>
   </Card>
 </template>

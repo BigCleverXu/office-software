@@ -111,6 +111,56 @@ describe('batteryDevicesOf', () => {
     expect(batteryDevicesOf(devices).map((device) => device.id)).toEqual(['ok'])
   })
 
+  it('Razer 2.4G 读取失败时保留，其他无电量设备隐藏', () => {
+    const razerDegraded = makePeripheral('razer-degraded', {
+      connection: {
+        type: 'wireless_24g',
+        evidence: 'vendor_report',
+        confidence: 'high'
+      },
+      vendor: 'Razer',
+      battery: {
+        percent: null,
+        charging: false,
+        source: 'razer_hid',
+        updatedAt: null,
+        stale: true
+      }
+    })
+    const razerNormal = makePeripheral('razer-normal', {
+      battery: {
+        percent: 72,
+        charging: false,
+        source: 'razer_hid',
+        updatedAt: null,
+        stale: false
+      }
+    })
+    const genericNoPercent = makePeripheral('generic-no-percent', {
+      battery: {
+        percent: null,
+        charging: false,
+        source: 'system',
+        updatedAt: null,
+        stale: false
+      }
+    })
+    const undefinedBattery = makePeripheral('undefined-battery', {
+      battery: undefined as unknown as PeripheralInfo['battery']
+    })
+
+    const devices = [
+      razerDegraded,
+      genericNoPercent,
+      undefinedBattery,
+      razerNormal
+    ]
+    expect(batteryDevicesOf(devices).map((device) => device.id)).toEqual([
+      'razer-degraded',
+      'razer-normal'
+    ])
+  })
+
   it('保留充电中设备与 0% 电量设备', () => {
     const charging = makePeripheral('charging', {
       battery: {

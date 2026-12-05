@@ -25,6 +25,7 @@ use windows::Win32::Devices::Properties::{
 use windows::Win32::Foundation::DEVPROPKEY;
 
 use super::super::Section;
+use super::razer;
 use super::windows_mapping::{self, BleBattery, PnPDeviceRecord};
 use super::PeripheralScan;
 
@@ -127,6 +128,9 @@ pub fn collect() -> Section<PeripheralScan> {
             Err(error) => warnings.push(format!("BLE 电量读取不可用：{error}")),
         }
     }
+
+    // Razer 2.4G 鼠标电量是增强数据源：失败只降级或附加告警，不影响其他设备。
+    warnings.extend(razer::collect(&mut scan));
 
     Section {
         data: Some(scan),
