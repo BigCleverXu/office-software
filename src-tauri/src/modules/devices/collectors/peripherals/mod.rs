@@ -77,6 +77,9 @@ fn completeness(device: &PeripheralInfo) -> i32 {
 mod macos;
 #[cfg(target_os = "windows")]
 mod windows;
+// 蓝牙地址归一化与去重是跨平台纯函数，Windows 映射在非 Windows 平台的测试中也会使用。
+#[cfg(any(target_os = "macos", target_os = "windows", test))]
+mod bluetooth;
 // PnP 记录映射与过滤是纯函数，测试时在非 Windows 平台也会编译，便于 fixture 驱动单测。
 #[cfg(any(target_os = "windows", test))]
 mod windows_mapping;

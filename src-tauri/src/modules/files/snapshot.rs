@@ -55,10 +55,6 @@ impl SnapshotStore {
         Some(index)
     }
 
-    pub fn save(&self, index: &FilesIndex, saved_at: i64) -> Result<(), String> {
-        self.save_snapshot(&index.to_snapshot(saved_at))
-    }
-
     /// 保存已克隆的快照（可在索引锁外执行压缩与写盘）。
     pub fn save_snapshot(&self, snapshot: &IndexSnapshot) -> Result<(), String> {
         let started = std::time::Instant::now();
@@ -113,7 +109,7 @@ mod tests {
         index.insert_child(root_id, "docs", true, 0, 0);
         let docs = index.find_child(root_id, "docs").unwrap();
         index.insert_child(docs, "Readme.md", false, 1024, 1_700_000_000);
-        store.save(&index, 42).unwrap();
+        store.save_snapshot(&index.to_snapshot(42)).unwrap();
         let mut loaded = store.load().expect("应能加载快照");
         assert_eq!(loaded.len(), 2);
         assert_eq!(loaded.saved_at, Some(42));

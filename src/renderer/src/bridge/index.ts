@@ -76,6 +76,7 @@ import type {
   DeviceState
 } from '@shared/devices'
 import type {
+  AppIconResult,
   TaskActionResult,
   TaskApi,
   TaskRefreshScope,
@@ -187,7 +188,8 @@ const update: UpdateApi = {
   openDownloaded: (filePath: string) =>
     call<OpenDownloadedResult>('update_open_downloaded', { filePath }),
   showInFolder: (filePath: string) =>
-    call('update_show_in_folder', { filePath })
+    call('update_show_in_folder', { filePath }),
+  openReleasePage: (url: string) => call('update_open_release_page', { url })
 }
 
 const notes: NoteApi = {
@@ -315,6 +317,8 @@ const tasks: TaskApi = {
   killProcessTree: (pid: number, startTime: number) =>
     call<TaskActionResult>('tasks_kill_process_tree', { pid, startTime }),
   revealPath: (path: string) => call<void>('tasks_reveal_path', { path }),
+  getAppIcons: (requests) =>
+    call<AppIconResult[]>('tasks_get_app_icons', { requests }),
   onStateChanged: (callback) => subscribe('tasks:state-changed', callback)
 }
 

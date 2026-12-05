@@ -3,13 +3,17 @@ import {
   batteryDevicesOf,
   batteryHintOf,
   batteryTierOf,
+  batteryUnavailableHintOf,
   BATTERY_TIER_LABELS,
+  BLUETOOTH_BATTERY_KINDS,
   createEmptyDeviceSnapshot,
   DEVICE_CHANNELS,
   DEVICE_CONNECTION_LABELS,
   DEVICE_KIND_LABELS,
   formatDeviceUpdatedLabel,
-  normalizeDeviceSnapshot
+  isBluetoothPeripheral,
+  normalizeDeviceSnapshot,
+  usbDevicesOf
 } from '../../src/shared/devices'
 import type {
   BatteryTier,
@@ -93,22 +97,67 @@ describe('batteryDevicesOf', () => {
     ...overrides
   })
 
-  it('仅保留已连接且有电量百分比的设备', () => {
+  it('保留有电量设备，蓝牙外设无电量时同样展示', () => {
     const devices = [
       makePeripheral('ok'),
-      makePeripheral('disconnected', { connected: false }),
-      makePeripheral('no-battery', { battery: null }),
-      makePeripheral('no-percent', {
+      makePeripheral('bt-mouse-no-battery', { battery: null }),
+      makePeripheral('bt-headset-charging-only', {
+        kind: 'headset',
         battery: {
           percent: null,
-          charging: false,
+          charging: true,
           source: 'system',
           updatedAt: null,
           stale: false
         }
-      })
+      }),
+      makePeripheral('bt-keyboard', { kind: 'keyboard' })
     ]
-    expect(batteryDevicesOf(devices).map((device) => device.id)).toEqual(['ok'])
+    expect(batteryDevicesOf(devices).map((device) => device.id)).toEqual([
+      'ok',
+      'bt-mouse-no-battery',
+      'bt-headset-charging-only',
+      'bt-keyboard'
+    ])
+  })
+
+  it('蓝牙 other 类别、未连接与非蓝牙无电量设备仍隐藏', () => {
+    const usbNoBattery = makePeripheral('usb-no-battery', {
+      connection: { type: 'usb', evidence: 'system', confidence: 'high' },
+      battery: null
+    })
+    const devices = [
+      makePeripheral('bt-other-no-battery', { kind: 'other', battery: null }),
+      makePeripheral('bt-disconnected', { connected: false }),
+      usbNoBattery
+    ]
+    expect(batteryDevicesOf(devices)).toEqual([])
+  })
+
+  it('isBluetoothPeripheral 仅命中蓝牙鼠标 / 键盘 / 耳机音箱 / 手柄', () => {
+    expect(BLUETOOTH_BATTERY_KINDS).toEqual([
+      'mouse',
+      'keyboard',
+      'headset',
+      'speaker',
+      'gamepad'
+    ])
+    for (const kind of BLUETOOTH_BATTERY_KINDS) {
+      expect(isBluetoothPeripheral(makePeripheral(kind, { kind }))).toBe(true)
+    }
+    expect(
+      isBluetoothPeripheral(makePeripheral('other', { kind: 'other' }))
+    ).toBe(false)
+    expect(
+      isBluetoothPeripheral(makePeripheral('display', { kind: 'display' }))
+    ).toBe(false)
+    expect(
+      isBluetoothPeripheral(
+        makePeripheral('usb', {
+          connection: { type: 'usb', evidence: 'system', confidence: 'high' }
+        })
+      )
+    ).toBe(false)
   })
 
   it('Razer 2.4G 读取失败时保留，其他无电量设备隐藏', () => {
@@ -136,7 +185,8 @@ describe('batteryDevicesOf', () => {
         stale: false
       }
     })
-    const genericNoPercent = makePeripheral('generic-no-percent', {
+    const usbNoPercent = makePeripheral('usb-no-percent', {
+      connection: { type: 'usb', evidence: 'system', confidence: 'high' },
       battery: {
         percent: null,
         charging: false,
@@ -145,14 +195,15 @@ describe('batteryDevicesOf', () => {
         stale: false
       }
     })
-    const undefinedBattery = makePeripheral('undefined-battery', {
+    const usbUndefinedBattery = makePeripheral('usb-undefined-battery', {
+      connection: { type: 'usb', evidence: 'system', confidence: 'high' },
       battery: undefined as unknown as PeripheralInfo['battery']
     })
 
     const devices = [
       razerDegraded,
-      genericNoPercent,
-      undefinedBattery,
+      usbNoPercent,
+      usbUndefinedBattery,
       razerNormal
     ]
     expect(batteryDevicesOf(devices).map((device) => device.id)).toEqual([
@@ -206,6 +257,117 @@ describe('batteryDevicesOf', () => {
   })
 })
 
+describe('usbDevicesOf', () => {
+  const makePeripheral = (
+    id: string,
+    overrides: Partial<PeripheralInfo> = {}
+  ): PeripheralInfo => ({
+    id,
+    name: id,
+    kind: 'keyboard',
+    connection: { type: 'usb', evidence: 'system', confidence: 'high' },
+    vendor: null,
+    model: null,
+    serial: null,
+    connected: true,
+    battery: null,
+    ...overrides
+  })
+
+  it('返回已连接 USB 设备', () => {
+    const devices = [
+      makePeripheral('usb-keyboard', { name: '键盘 A' }),
+      makePeripheral('usb-mouse', {
+        name: '鼠标 B',
+        kind: 'mouse'
+      })
+    ]
+    expect(usbDevicesOf(devices).map((device) => device.id)).toEqual([
+      'usb-keyboard',
+      'usb-mouse'
+    ])
+  })
+
+  it('排除蓝牙与 2.4G 设备', () => {
+    const devices = [
+      makePeripheral('bt', {
+        connection: { type: 'bluetooth', evidence: 'system', confidence: 'high' }
+      }),
+      makePeripheral('24g', {
+        connection: {
+          type: 'wireless_24g',
+          evidence: 'vendor_report',
+          confidence: 'high'
+        }
+      }),
+      makePeripheral('wired')
+    ]
+    expect(usbDevicesOf(devices).map((device) => device.id)).toEqual(['wired'])
+  })
+
+  it('排除 connected: false 的设备', () => {
+    const devices = [
+      makePeripheral('offline', { connected: false }),
+      makePeripheral('online')
+    ]
+    expect(usbDevicesOf(devices).map((device) => device.id)).toEqual(['online'])
+  })
+
+  it('跳过名称为空与无效元素', () => {
+    const devices = [
+      null as unknown as PeripheralInfo,
+      undefined as unknown as PeripheralInfo,
+      'bad' as unknown as PeripheralInfo,
+      makePeripheral('empty', { name: '' }),
+      makePeripheral('blank', { name: '   ' }),
+      makePeripheral('ok', { name: '有效设备' })
+    ]
+    expect(usbDevicesOf(devices).map((device) => device.id)).toEqual(['ok'])
+  })
+
+  it('相同 id 去重，保留首次出现', () => {
+    const devices = [
+      makePeripheral('dup', { name: '第一个' }),
+      makePeripheral('dup', { name: '第二个' })
+    ]
+    expect(usbDevicesOf(devices).map((device) => device.name)).toEqual([
+      '第一个'
+    ])
+  })
+
+  it('id 为空时按小写名称去重', () => {
+    const devices = [
+      makePeripheral('', { name: 'Same Device' }),
+      makePeripheral('', { name: 'same device' }),
+      makePeripheral('', { name: 'other' })
+    ]
+    const result = usbDevicesOf(devices)
+    expect(result).toHaveLength(2)
+    expect(result.map((device) => device.name)).toContain('Same Device')
+    expect(result.map((device) => device.name)).toContain('other')
+  })
+
+  it('按名称排序，名称相同按 id 排序', () => {
+    const devices = [
+      makePeripheral('c', { name: 'charlie' }),
+      makePeripheral('b2', { name: 'bravo' }),
+      makePeripheral('a', { name: 'alpha' }),
+      makePeripheral('b1', { name: 'bravo' })
+    ]
+    expect(usbDevicesOf(devices).map((device) => device.id)).toEqual([
+      'a',
+      'b1',
+      'b2',
+      'c'
+    ])
+  })
+
+  it('空数组与非数组输入返回空数组', () => {
+    expect(usbDevicesOf([])).toEqual([])
+    expect(usbDevicesOf(null as unknown as PeripheralInfo[])).toEqual([])
+  })
+})
+
 describe('连接与类别标签', () => {
   it('连接方式标签覆盖蓝牙 / 2.4G / USB / 内置 / 未知', () => {
     expect(Object.keys(DEVICE_CONNECTION_LABELS).sort()).toEqual(
@@ -222,6 +384,20 @@ describe('连接与类别标签', () => {
     expect(DEVICE_KIND_LABELS.mouse).toBe('鼠标')
     expect(DEVICE_KIND_LABELS.keyboard).toBe('键盘')
     expect(DEVICE_KIND_LABELS.other).toBe('其他')
+  })
+})
+
+describe('batteryUnavailableHintOf', () => {
+  it('蓝牙 / 2.4G / USB 说明已连接，其余仅提示电量不可用', () => {
+    expect(batteryUnavailableHintOf('bluetooth')).toBe(
+      '蓝牙已连接，电量暂不可用'
+    )
+    expect(batteryUnavailableHintOf('wireless_24g')).toBe(
+      '2.4G 已连接，电量暂不可用'
+    )
+    expect(batteryUnavailableHintOf('usb')).toBe('USB 已连接，电量暂不可用')
+    expect(batteryUnavailableHintOf('builtin')).toBe('电量暂不可用')
+    expect(batteryUnavailableHintOf('unknown')).toBe('电量暂不可用')
   })
 })
 

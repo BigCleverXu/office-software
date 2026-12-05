@@ -43,6 +43,7 @@ import {
   TooltipTrigger
 } from '@/components/ui/tooltip'
 import { confirm } from '@/composables/useConfirm'
+import { useAppIcons } from '@/composables/useAppIcons'
 
 const props = defineProps<{
   snapshot: TaskSnapshot
@@ -51,6 +52,23 @@ const props = defineProps<{
 const emit = defineEmits<{
   applied: [snapshot: TaskSnapshot]
 }>()
+
+const { iconOf } = useAppIcons(
+  () => props.snapshot.processes,
+  () => props.snapshot.platform
+)
+
+/** 进程图标；无图标时返回 undefined，由 Activity 占位 */
+const processIcon = (process: ProcessInfo | undefined): string | undefined => {
+  const first = process
+  return first ? (iconOf(first) ?? undefined) : undefined
+}
+
+/** 应用分组图标：取组内首个进程 */
+const groupIcon = (group: ProcessAppGroup | undefined): string | undefined => {
+  const first = group?.processes[0]
+  return first ? (iconOf(first) ?? undefined) : undefined
+}
 
 /** 视图模式图标 */
 const VIEW_ICONS: Record<ProcessViewMode, Component> = {
@@ -478,7 +496,15 @@ const dismissMessage = (): void => {
             v-if="row.kind === 'group' && row.group"
             class="hover:bg-muted/40 flex h-full items-center gap-3 border-b border-border/40 px-3 text-xs"
           >
+            <img
+              v-if="groupIcon(row.group)"
+              :src="groupIcon(row.group)"
+              class="size-4 shrink-0 rounded-[3px] object-contain"
+              alt=""
+              aria-hidden="true"
+            />
             <Layers
+              v-else
               class="text-muted-foreground size-3.5 shrink-0"
               aria-hidden="true"
             />
@@ -525,7 +551,15 @@ const dismissMessage = (): void => {
                 class="size-3.5 shrink-0"
                 aria-hidden="true"
               />
+              <img
+                v-if="processIcon(row.process)"
+                :src="processIcon(row.process)"
+                class="size-4 shrink-0 rounded-[3px] object-contain"
+                alt=""
+                aria-hidden="true"
+              />
               <Activity
+                v-else
                 class="text-muted-foreground size-3.5 shrink-0"
                 aria-hidden="true"
               />

@@ -169,6 +169,8 @@ export interface UpdateApi {
   openDownloaded: (filePath: string) => Promise<OpenDownloadedResult>
   /** 在文件管理器中显示安装包 */
   showInFolder: (filePath: string) => Promise<void>
+  /** 在系统默认浏览器中打开发行版页面 */
+  openReleasePage: (url: string) => Promise<void>
   /** 查询当前下载状态快照，用于弹窗重开时恢复进度 */
   getDownloadState: () => Promise<UpdateDownloadSnapshot>
 }

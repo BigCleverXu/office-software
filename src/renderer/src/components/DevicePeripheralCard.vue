@@ -11,8 +11,14 @@ import {
   Speaker,
   Usb
 } from 'lucide-vue-next'
-import { batteryHintOf, batteryTierOf } from '@shared/devices'
+import {
+  batteryHintOf,
+  batteryTierOf,
+  batteryUnavailableHintOf,
+  DEVICE_CONNECTION_LABELS
+} from '@shared/devices'
 import type { BatteryTier, DeviceKind, PeripheralInfo } from '@shared/devices'
+import { Badge } from '@/components/ui/badge'
 import { Card, CardContent } from '@/components/ui/card'
 import { Progress } from '@/components/ui/progress'
 
@@ -64,18 +70,34 @@ const showHint = computed(
 
 const hint = computed(() => (showHint.value ? batteryHintOf(tier.value) : ''))
 
-/** 电量不可用提示：2.4G 设备（含 Razer 降级卡片）额外说明连接状态 */
+/** 连接方式徽标：仅展示蓝牙 / 2.4G / USB，其余连接不额外标注 */
+const connectionBadge = computed(() => {
+  switch (props.peripheral.connection.type) {
+    case 'bluetooth':
+      return DEVICE_CONNECTION_LABELS.bluetooth
+    case 'wireless_24g':
+      return DEVICE_CONNECTION_LABELS.wireless_24g
+    case 'usb':
+      return DEVICE_CONNECTION_LABELS.usb
+    default:
+      return ''
+  }
+})
+
+/** 电量不可用提示：按连接类型说明设备已连接，与 2.4G 降级卡片保持一致 */
 const unavailableText = computed(() =>
-  props.peripheral.connection.type === 'wireless_24g'
-    ? '2.4G 已连接，电量暂不可用'
-    : '电量暂不可用'
+  batteryUnavailableHintOf(props.peripheral.connection.type)
 )
 
-const unavailableTone = computed(() =>
-  props.peripheral.connection.type === 'wireless_24g'
+const unavailableTone = computed(() => {
+  const type = props.peripheral.connection.type
+  return type === 'bluetooth' || type === 'wireless_24g'
     ? 'text-amber-600 dark:text-amber-400'
     : 'text-muted-foreground'
-)
+})
+
+/** 电量来自上一轮缓存时，在不干扰主信息的位置补充提示 */
+const stale = computed(() => hasPercent.value && battery.value?.stale === true)
 
 /** 百分比文字颜色：严重不足用危险色，偏低用琥珀色 */
 const percentTone = computed(() => {
@@ -122,9 +144,21 @@ const hintTone = computed(() => {
           <component :is="icon" class="size-4" aria-hidden="true" />
         </span>
 
-        <span class="min-w-0 flex-1 truncate text-sm font-medium" :title="displayName">
-          {{ displayName }}
-        </span>
+        <div class="flex min-w-0 flex-1 items-center gap-2">
+          <span
+            class="min-w-0 truncate text-sm font-medium"
+            :title="displayName"
+          >
+            {{ displayName }}
+          </span>
+          <Badge
+            v-if="connectionBadge"
+            variant="outline"
+            class="text-muted-foreground h-4 shrink-0 border-border/60 bg-muted/40 px-1.5 text-[10px] font-normal leading-none"
+          >
+            {{ connectionBadge }}
+          </Badge>
+        </div>
 
         <div v-if="hasPercent" class="flex shrink-0 items-center gap-2">
           <span
@@ -151,7 +185,21 @@ const hintTone = computed(() => {
           :aria-label="`${displayName}电量 ${percentText}`"
         />
 
-        <span v-if="showHint" class="text-xs" :class="hintTone">{{ hint }}</span>
+        <div
+          v-if="showHint || stale"
+          class="flex flex-wrap items-center justify-between gap-2"
+        >
+          <span v-if="showHint" class="text-xs" :class="hintTone">
+            {{ hint }}
+          </span>
+          <span
+            v-if="stale"
+            class="text-muted-foreground text-[11px]"
+            title="电量来自上次读取的缓存值"
+          >
+            上次读取
+          </span>
+        </div>
       </template>
 
       <span v-else class="text-xs" :class="unavailableTone">

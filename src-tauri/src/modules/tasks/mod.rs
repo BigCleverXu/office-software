@@ -3,6 +3,7 @@
 //! 快照常驻内存，刷新走 `spawn_blocking`，单飞保护避免并发重复采样。
 //! 本期不持久化历史、不启动后台调度，由前端按可见性轮询。
 
+pub mod icons;
 pub mod model;
 pub mod processes;
 pub mod system;

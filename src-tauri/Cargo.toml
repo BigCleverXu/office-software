@@ -1,6 +1,6 @@
 [package]
 name = "reminder-app"
-version = "3.0.2"
+version = "3.0.3"
 description = "桌面端效率工具（Rust + Tauri 2）"
 authors = ["BigCleverXu"]
 edition = "2021"
@@ -23,6 +23,7 @@ tauri-plugin-single-instance = "2"
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+rightkit-app-icon = "=0.1.1"
 anyhow = "1"
 thiserror = "2"
 parking_lot = "0.12"
@@ -39,14 +40,8 @@ rayon = "1"
 regex = "1"
 url = "2"
 percent-encoding = "2"
-mime_guess = "2"
 base64 = "0.22"
-sha2 = "0.10"
-hmac = "0.12"
-rand = "0.8"
-hex = "0.4"
 tracing = "0.1"
-tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 notify = "6"
 zstd = "0.13"
 bincode = "1"

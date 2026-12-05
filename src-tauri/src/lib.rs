@@ -57,9 +57,8 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     // macOS 使用模板图（黑色 + 透明），menu bar 会按明暗主题自动反色；
     // 32px @2x 由 tray-icon 统一缩放到 18pt 高度，保证 Retina 清晰度。
     #[cfg(target_os = "macos")]
-    let icon = tauri::image::Image::from_bytes(include_bytes!(
-        "../../resources/trayTemplate@2x.png"
-    ))?;
+    let icon =
+        tauri::image::Image::from_bytes(include_bytes!("../../resources/trayTemplate@2x.png"))?;
     // 其他平台沿用彩色应用图标，避免黑色模板在深色任务栏不可见。
     #[cfg(not(target_os = "macos"))]
     let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/32x32.png"))?;
@@ -217,6 +216,7 @@ pub fn run() {
             modules::tasks::tasks_get_state,
             modules::tasks::tasks_refresh,
             modules::tasks::tasks_reveal_path,
+            modules::tasks::icons::tasks_get_app_icons,
             modules::tasks::tasks_kill_process,
             modules::tasks::tasks_kill_process_tree,
             modules::update::update_check,
@@ -224,7 +224,8 @@ pub fn run() {
             modules::update::update_download_state,
             modules::update::update_cancel_download,
             modules::update::update_open_downloaded,
-            modules::update::update_show_in_folder
+            modules::update::update_show_in_folder,
+            modules::update::update_open_release_page
         ])
         .setup(|app| {
             let data_dir = app

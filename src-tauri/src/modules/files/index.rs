@@ -128,21 +128,6 @@ fn path_within(root_norm: &str, path_norm: &str) -> bool {
             .unwrap_or(false)
 }
 
-/// 拆分路径的父目录与文件名（均为规范化形式）。
-fn split_norm_path(path_norm: &str) -> Option<(String, String)> {
-    let index = path_norm.rfind('/')?;
-    let dir = if index == 0 {
-        "/".to_string()
-    } else {
-        path_norm[..index].to_string()
-    };
-    let name = path_norm[index + 1..].to_string();
-    if name.is_empty() {
-        return None;
-    }
-    Some((dir, name))
-}
-
 pub struct FilesIndex {
     pub roots: Vec<RootInfo>,
     pub entries: Vec<Entry>,
@@ -436,21 +421,6 @@ impl FilesIndex {
             .unwrap_or_default()
     }
 
-    pub fn is_visible(&self, id: u32) -> bool {
-        let mut current = id;
-        for _ in 0..512 {
-            if current >= ROOT_BASE {
-                return true;
-            }
-            let entry = &self.entries[current as usize];
-            if entry.is_deleted() {
-                return false;
-            }
-            current = entry.parent;
-        }
-        false
-    }
-
     /// 标记子树为删除（墓碑），返回删除的条目数。
     pub fn remove_subtree(&mut self, path: &str) -> usize {
         let Some(id) = self.find_path(path) else {
@@ -600,36 +570,6 @@ impl FilesIndex {
         index.children_ready = false;
         index.saved_at = Some(snapshot.saved_at);
         Some(index)
-    }
-
-    pub fn entry_of(&self, id: u32, modified_at_ms: i64) -> Option<super::FileEntry> {
-        if id >= ROOT_BASE || id as usize >= self.entries.len() {
-            return None;
-        }
-        let entry = &self.entries[id as usize];
-        if entry.is_deleted() {
-            return None;
-        }
-        let name = self.name_string(id);
-        let path = self.entry_path(id);
-        let dir = self.dir_of_path(id);
-        Some(super::FileEntry {
-            path,
-            name: name.clone(),
-            dir,
-            extension: if entry.is_dir() {
-                String::new()
-            } else {
-                extension_of(&name)
-            },
-            kind: super::FILE_KINDS[entry.kind as usize].to_string(),
-            size: entry.size as i64,
-            modified_at: if modified_at_ms > 0 {
-                modified_at_ms
-            } else {
-                entry.mtime as i64 * 1000
-            },
-        })
     }
 }
 

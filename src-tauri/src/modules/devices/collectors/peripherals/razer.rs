@@ -340,10 +340,10 @@ fn is_mouse_usage(candidate: &HidCandidate) -> bool {
 }
 
 /// 依次尝试同一物理设备的 HID 接口，返回第一个成功读数及其候选接口。
-pub fn first_success<'a, T>(
-    group: &'a [HidCandidate],
+pub fn first_success<T>(
+    group: &[HidCandidate],
     mut query: impl FnMut(&HidCandidate) -> Option<T>,
-) -> Option<(&'a HidCandidate, T)> {
+) -> Option<(&HidCandidate, T)> {
     group
         .iter()
         .find_map(|candidate| query(candidate).map(|value| (candidate, value)))
@@ -691,8 +691,7 @@ pub fn collect(scan: &mut PeripheralScan) -> Vec<String> {
                 if reading.is_some() {
                     read_success += 1;
                 }
-                let reading =
-                    reading.map(|reading| (reading.percent, reading.charging));
+                let reading = reading.map(|reading| (reading.percent, reading.charging));
                 let connection = if model.wireless {
                     wireless_connection()
                 } else {
@@ -760,14 +759,9 @@ fn query_candidate(
     let device = api.open_path(&path).ok()?;
 
     let args = match model {
-        Some(model) => query_with_retry(
-            &device,
-            model.tid,
-            BATTERY_CLASS,
-            BATTERY_ID,
-            model.wait_us,
-        )
-        .ok()?,
+        Some(model) => {
+            query_with_retry(&device, model.tid, BATTERY_CLASS, BATTERY_ID, model.wait_us).ok()?
+        }
         None => {
             let (_, args) = try_transactions(|txid| {
                 request_once(&device, txid, BATTERY_CLASS, BATTERY_ID, DEFAULT_WAIT_US)
@@ -780,12 +774,16 @@ fn query_candidate(
 
     // 充电状态读取失败时按未充电处理，不影响电量展示。
     let charging = match model {
-        Some(model) if model.charging => {
-            query_with_retry(&device, model.tid, BATTERY_CLASS, CHARGING_ID, model.wait_us)
-                .ok()
-                .and_then(|args| args.get(1).copied())
-                .is_some_and(|value| value != 0)
-        }
+        Some(model) if model.charging => query_with_retry(
+            &device,
+            model.tid,
+            BATTERY_CLASS,
+            CHARGING_ID,
+            model.wait_us,
+        )
+        .ok()
+        .and_then(|args| args.get(1).copied())
+        .is_some_and(|value| value != 0),
         Some(_) => false,
         None => try_transactions(|txid| {
             request_once(&device, txid, BATTERY_CLASS, CHARGING_ID, DEFAULT_WAIT_US)

@@ -175,12 +175,12 @@ pub fn search(index: &FilesIndex, query: &FileSearchQuery) -> FileSearchResult {
 
     let entries: Vec<FileEntry> = ordered
         .iter()
-        .filter_map(|id| {
+        .map(|id| {
             let entry = &index.entries[*id as usize];
             let name = index.name_string(*id);
             let path = index.entry_path(*id);
             let dir = index.dir_of_path(*id);
-            Some(FileEntry {
+            FileEntry {
                 path,
                 name: name.clone(),
                 dir,
@@ -192,7 +192,7 @@ pub fn search(index: &FilesIndex, query: &FileSearchQuery) -> FileSearchResult {
                 kind: FILE_KINDS[entry.kind as usize].to_string(),
                 size: entry.size as i64,
                 modified_at: entry.mtime as i64 * 1000,
-            })
+            }
         })
         .collect();
 

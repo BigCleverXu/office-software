@@ -456,7 +456,8 @@ impl FileService {
             let mut loaded = false;
             if let Some(loaded_index) = this.store.load() {
                 // 空快照（历史异常写入）视为无效，强制重新扫描
-                if loaded_index.same_roots(&roots) && (loaded_index.len() > 0 || roots.is_empty()) {
+                if loaded_index.same_roots(&roots) && (!loaded_index.is_empty() || roots.is_empty())
+                {
                     *this.index.write() = loaded_index;
                     loaded = true;
                 }
@@ -466,15 +467,19 @@ impl FileService {
             // 让窗口先完成首帧，再启动服务检查与全盘扫描。
             std::thread::sleep(std::time::Duration::from_millis(800));
             this.ensure_service(&app);
-            let mut stale = !loaded
+            let base_stale = !loaded
                 || crate::models::now_ms() - this.index.read().saved_at.unwrap_or(0)
                     > REINDEX_INTERVAL_MS;
             #[cfg(windows)]
-            {
+            let stale = {
+                let mut stale = base_stale;
                 if this.runtime.lock().engine == "ntfs" && this.ntfs.lock().is_none() {
                     stale = true;
                 }
-            }
+                stale
+            };
+            #[cfg(not(windows))]
+            let stale = base_stale;
             if stale {
                 this.rescan(app.clone());
             } else {
@@ -621,7 +626,7 @@ impl FileService {
         self.scan_current_dir.lock().clear();
         self.runtime.lock().scan_error = None;
         self.emit_state(&app);
-        let fresh = self.index.read().len() == 0;
+        let fresh = self.index.read().is_empty();
         let this = self.clone();
         std::thread::spawn(move || {
             let roots = this.refresh_scope();
@@ -630,12 +635,10 @@ impl FileService {
                 this.finish_scan(&app, 0);
                 return;
             }
-            #[allow(unused_mut)]
-            let mut ntfs_ready = false;
             #[cfg(windows)]
-            {
-                ntfs_ready = providers::ntfs::available();
-            }
+            let ntfs_ready = providers::ntfs::available();
+            #[cfg(not(windows))]
+            let ntfs_ready = false;
             // 首次索引且无 NTFS 服务：边扫边写活动索引，扫描期间即可搜索。
             if fresh && !ntfs_ready {
                 this.scan_fresh(&app, &roots);
@@ -644,7 +647,10 @@ impl FileService {
             let mut next = FilesIndex::new();
             next.set_roots(&roots);
             let mut total = 0i64;
+            #[cfg(windows)]
             let mut used_ntfs = false;
+            #[cfg(not(windows))]
+            let used_ntfs = false;
             let mut errors: Vec<String> = Vec::new();
             #[cfg(windows)]
             {
@@ -655,7 +661,7 @@ impl FileService {
                     };
                     match providers::ntfs::scan(&mut next, &roots, usize::MAX, &mut progress) {
                         Ok((state, count)) => {
-                            if next.len() == 0 {
+                            if next.is_empty() {
                                 errors.push("NTFS 索引结果为空，已回退普通遍历".to_string());
                                 next = FilesIndex::new();
                                 next.set_roots(&roots);
@@ -692,7 +698,7 @@ impl FileService {
                 }
             }
             // 扫描结果为空时不覆盖旧索引，避免把可用索引替换成空快照。
-            if next.len() == 0 && !roots.is_empty() {
+            if next.is_empty() && !roots.is_empty() {
                 this.scan_total.store(0, Ordering::SeqCst);
                 this.runtime.lock().scan_error =
                     Some("未索引到任何文件，请重试或检查磁盘访问权限".to_string());

@@ -138,6 +138,19 @@ export interface TaskActionResult {
   snapshot: TaskSnapshot
 }
 
+/** 应用图标查询请求 */
+export interface AppIconRequest {
+  key: string
+  name: string
+  exe: string | null
+}
+
+/** 应用图标查询结果 */
+export interface AppIconResult {
+  key: string
+  icon: string | null
+}
+
 /** preload 暴露给渲染层的任务 API */
 export interface TaskApi {
   getState(): Promise<TaskState>
@@ -145,6 +158,7 @@ export interface TaskApi {
   killProcess(pid: number, startTime: number): Promise<TaskActionResult>
   killProcessTree(pid: number, startTime: number): Promise<TaskActionResult>
   revealPath(path: string): Promise<void>
+  getAppIcons(requests: AppIconRequest[]): Promise<AppIconResult[]>
   onStateChanged(callback: (state: TaskState) => void): () => void
 }
 
@@ -152,6 +166,7 @@ export interface TaskApi {
 export const TASK_CHANNELS = {
   getState: 'tasks:get-state',
   refresh: 'tasks:refresh',
+  getAppIcons: 'tasks:get-app-icons',
   stateChanged: 'tasks:state-changed'
 } as const
 
@@ -188,7 +203,7 @@ export const TASK_STATUS_LABELS: Record<TaskStatus, string> = {
 /** 任务状态对应的文字颜色类 */
 export const TASK_STATUS_COLORS: Record<TaskStatus, string> = {
   loading: 'text-muted-foreground',
-  ready: 'text-emerald-600 dark:text-emerald-400',
+  ready: 'text-muted-foreground',
   partial: 'text-amber-600 dark:text-amber-400',
   failed: 'text-destructive'
 }

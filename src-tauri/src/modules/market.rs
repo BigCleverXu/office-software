@@ -661,9 +661,7 @@ impl MarketService {
             side.last_data_ms = None;
             side.stagnant_since = None;
         }
-        let Some(data_time) = max_quote_time_ms(now, quotes) else {
-            return None;
-        };
+        let data_time = max_quote_time_ms(now, quotes)?;
         if side
             .last_data_ms
             .map(|value| data_time > value)

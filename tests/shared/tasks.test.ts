@@ -19,6 +19,10 @@ import {
   statusLabel
 } from '../../src/shared/tasks'
 import type { ProcessInfo } from '../../src/shared/tasks'
+import {
+  appIconKey,
+  missingIconRequests
+} from '../../src/renderer/src/composables/useAppIcons'
 
 function makeProcess(overrides: Partial<ProcessInfo> = {}): ProcessInfo {
   return {
@@ -435,5 +439,74 @@ describe('格式化', () => {
     expect(formatUptime(90000)).toBe('1 天 1 小时')
     expect(formatUptime(null)).toBe('—')
     expect(formatUptime(-5)).toBe('—')
+  })
+})
+
+describe('应用图标', () => {
+  it('Windows 路径转小写，macOS 保留原始大小写', () => {
+    expect(
+      appIconKey(
+        makeProcess({ name: 'WeChat', exe: 'C:\\Apps\\WeChat.exe' }),
+        'win32'
+      )
+    ).toBe('c:\\apps\\wechat.exe')
+    expect(
+      appIconKey(
+        makeProcess({
+          name: 'WeChat',
+          exe: '/Applications/WeChat.app/Contents/MacOS/WeChat'
+        }),
+        'darwin'
+      )
+    ).toBe('/Applications/WeChat.app/Contents/MacOS/WeChat')
+  })
+
+  it('无 exe 时回退名称', () => {
+    expect(
+      appIconKey(makeProcess({ name: 'kernel_task', exe: null }), 'darwin')
+    ).toBe('name:kernel_task')
+    expect(
+      appIconKey(makeProcess({ name: 'Kernel', exe: null }), 'win32')
+    ).toBe('name:kernel')
+  })
+
+  it('缺失图标请求去重并跳过已知键', () => {
+    const processes = [
+      makeProcess({
+        pid: 1,
+        name: 'WeChat',
+        exe: '/Applications/WeChat.app'
+      }),
+      makeProcess({
+        pid: 2,
+        name: 'WeChat Helper',
+        exe: '/Applications/WeChat.app'
+      }),
+      makeProcess({
+        pid: 3,
+        name: 'Safari',
+        exe: '/Applications/Safari.app'
+      }),
+      makeProcess({ pid: 4, name: 'kernel_task', exe: null })
+    ]
+
+    expect(
+      missingIconRequests(
+        processes,
+        new Set(['/Applications/Safari.app']),
+        'darwin'
+      )
+    ).toEqual([
+      {
+        key: '/Applications/WeChat.app',
+        name: 'WeChat',
+        exe: '/Applications/WeChat.app'
+      },
+      { key: 'name:kernel_task', name: 'kernel_task', exe: null }
+    ])
+  })
+
+  it('ready 更新时间颜色与其他模块一致', () => {
+    expect(TASK_STATUS_COLORS.ready).toBe('text-muted-foreground')
   })
 })

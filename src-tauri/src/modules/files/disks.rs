@@ -1,11 +1,11 @@
 //! 本地磁盘 / 本地卷枚举：用于全盘自动索引，不依赖用户选择目录。
 
-use std::path::PathBuf;
+use std::path::Path;
 
 /// 返回本机所有可索引的本地磁盘 / 本地卷（已排序去重）。
 pub fn local_disks() -> Vec<String> {
     let mut disks = platform_disks();
-    disks.sort_by(|left, right| left.to_lowercase().cmp(&right.to_lowercase()));
+    disks.sort_by_key(|disk| disk.to_lowercase());
     disks.dedup_by(|left, right| left.eq_ignore_ascii_case(right));
     disks
 }
@@ -36,7 +36,7 @@ fn platform_disks() -> Vec<String> {
     use std::ffi::CString;
     use std::os::unix::ffi::OsStrExt;
 
-    fn is_local(path: &std::path::Path) -> bool {
+    fn is_local(path: &Path) -> bool {
         let Ok(value) = CString::new(path.as_os_str().as_bytes()) else {
             return false;
         };
@@ -53,7 +53,7 @@ fn platform_disks() -> Vec<String> {
     let mut disks = vec!["/".to_string()];
     if let Ok(entries) = std::fs::read_dir("/Volumes") {
         for entry in entries.flatten() {
-            let path = PathBuf::from(entry.path());
+            let path = entry.path();
             if path.is_dir() && is_local(&path) {
                 disks.push(path.to_string_lossy().to_string());
             }
@@ -126,7 +126,7 @@ mod tests {
     fn local_disks_are_sorted_and_unique() {
         let disks = local_disks();
         let mut sorted = disks.clone();
-        sorted.sort_by(|left, right| left.to_lowercase().cmp(&right.to_lowercase()));
+        sorted.sort_by_key(|disk| disk.to_lowercase());
         assert_eq!(disks, sorted);
     }
 

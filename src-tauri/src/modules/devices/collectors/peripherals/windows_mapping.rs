@@ -6,6 +6,7 @@
 
 use serde_json::{Map, Value};
 
+use super::bluetooth;
 use super::PeripheralScan;
 use crate::models::now_ms;
 use crate::modules::devices::model::{BatteryInfo, ConnectionInfo, PeripheralInfo};
@@ -167,6 +168,9 @@ pub fn decide(record: &PnPDeviceRecord) -> RecordDecision {
 pub fn build_scan(records: &[PnPDeviceRecord]) -> PeripheralScan {
     let mut scan = PeripheralScan::default();
     let mut positions: std::collections::HashMap<String, usize> = std::collections::HashMap::new();
+    // 蓝牙 HID 子节点常拿不到地址，用名称索引兜底，避免与父节点生成两张卡片。
+    let mut bluetooth_by_name: std::collections::HashMap<String, usize> =
+        std::collections::HashMap::new();
 
     for record in records {
         match decide(record) {
@@ -188,12 +192,18 @@ pub fn build_scan(records: &[PnPDeviceRecord]) -> PeripheralScan {
         };
 
         let connection = connection_of(record);
+        let is_bluetooth = connection.kind == "bluetooth";
+        let instance_id = record.instance_id.trim();
+        // 蓝牙设备优先使用地址作为稳定 id；父节点 BTHENUM 与同地址子节点因此可合并。
+        let id = if is_bluetooth {
+            bluetooth::address_from_instance_id(instance_id)
+                .unwrap_or_else(|| stable_id(name, instance_id))
+        } else {
+            stable_id(name, instance_id)
+        };
+
         let device = PeripheralInfo {
-            id: if record.instance_id.trim().is_empty() {
-                name.to_string()
-            } else {
-                record.instance_id.trim().to_string()
-            },
+            id,
             name: name.to_string(),
             kind: kind_of(name, record.class.as_deref(), record.class_of_device).to_string(),
             connection,
@@ -210,21 +220,66 @@ pub fn build_scan(records: &[PnPDeviceRecord]) -> PeripheralScan {
             battery: classic_battery(record),
         };
 
-        let key = format!("{}|{}", device.name.to_lowercase(), device.connection.kind);
-        match positions.get(&key) {
-            Some(&position) => {
-                if completeness(&device) > completeness(&scan.devices[position]) {
+        // 仅蓝牙设备按地址去重；其他设备保持原有的名称 + 连接方式规则。
+        let key = if is_bluetooth {
+            bluetooth::dedupe_key(&device)
+        } else {
+            format!("{}|{}", device.name.to_lowercase(), device.connection.kind)
+        };
+        let name_key = is_bluetooth.then(|| bluetooth_name_key(&device.name));
+
+        let position = positions.get(&key).copied().or_else(|| {
+            name_key
+                .as_ref()
+                .and_then(|name_key| bluetooth_by_name.get(name_key).copied())
+        });
+
+        match position {
+            Some(position) => {
+                if is_bluetooth {
+                    let existing = std::mem::take(&mut scan.devices[position]);
+                    scan.devices[position] = bluetooth::merge_two(existing, device);
+                    let merged = &scan.devices[position];
+                    positions.insert(key, position);
+                    // 合并后地址/名称可能变化，同步刷新两个索引。
+                    positions.insert(bluetooth::dedupe_key(merged), position);
+                    if let Some(name_key) = name_key {
+                        bluetooth_by_name.insert(name_key, position);
+                    }
+                    bluetooth_by_name.insert(bluetooth_name_key(&merged.name), position);
+                } else if completeness(&device) > completeness(&scan.devices[position]) {
                     scan.devices[position] = device;
                 }
             }
             None => {
-                positions.insert(key, scan.devices.len());
+                let position = scan.devices.len();
+                positions.insert(key, position);
+                if let Some(name_key) = name_key {
+                    bluetooth_by_name.insert(name_key, position);
+                }
                 scan.devices.push(device);
             }
         }
     }
 
     scan
+}
+
+/// 蓝牙名称索引键：忽略大小写与空白。
+fn bluetooth_name_key(name: &str) -> String {
+    name.chars()
+        .filter(|ch| !ch.is_whitespace())
+        .collect::<String>()
+        .to_lowercase()
+}
+
+/// 实例 ID 为空时回退到名称，保证设备仍有稳定标识。
+fn stable_id(name: &str, instance_id: &str) -> String {
+    if instance_id.is_empty() {
+        name.to_string()
+    } else {
+        instance_id.to_string()
+    }
 }
 
 /// 按名称把 BLE 电量合并到蓝牙外设；已有经典蓝牙电量的设备不覆盖。
@@ -653,6 +708,100 @@ mod tests {
         let mut item = record("MX Keys", "Keyboard", r"BTHENUM\DEV_5678");
         item.connected = Some(false);
         let scan = build_scan(&[item]);
+        assert!(!scan.devices[0].connected);
+    }
+
+    #[test]
+    fn bluetooth_id_uses_normalized_address() {
+        let scan = build_scan(&[record(
+            "Magic Keyboard",
+            "Keyboard",
+            r"BTHENUM\DEV_AABBCCDDEEFF",
+        )]);
+        assert_eq!(scan.devices[0].id, "AABBCCDDEEFF");
+        assert_eq!(scan.devices[0].connection.kind, "bluetooth");
+    }
+
+    #[test]
+    fn merges_bluetooth_parent_and_same_address_hid_child() {
+        let parent = record("Magic Keyboard", "Bluetooth", r"BTHENUM\DEV_AABBCCDDEEFF");
+        let mut child = record(
+            "Magic Keyboard",
+            "HIDClass",
+            r"BTHENUM\DEV_AABBCCDDEEFF&COL01",
+        );
+        child.classic_battery = Some(66.0);
+
+        let scan = build_scan(&[parent, child]);
+        assert_eq!(scan.devices.len(), 1);
+        let device = &scan.devices[0];
+        assert_eq!(device.id, "AABBCCDDEEFF");
+        assert_eq!(device.connection.kind, "bluetooth");
+        assert_eq!(
+            device.battery.as_ref().and_then(|battery| battery.percent),
+            Some(66.0)
+        );
+    }
+
+    #[test]
+    fn keeps_ble_keyboard_without_battery() {
+        let scan = build_scan(&[record("MX Keys", "Keyboard", r"BTHLE\DEV_112233445566")]);
+        assert_eq!(scan.devices.len(), 1);
+        let device = &scan.devices[0];
+        assert_eq!(device.id, "112233445566");
+        assert_eq!(device.connection.kind, "bluetooth");
+        assert!(device.battery.is_none());
+    }
+
+    #[test]
+    fn merges_bluetooth_parent_with_hid_child_without_address_by_name() {
+        let parent = record("Magic Keyboard", "Bluetooth", r"BTHENUM\DEV_AABBCCDDEEFF");
+        let mut child = record(
+            "Magic Keyboard",
+            "HIDClass",
+            r"HID\{00001124-0000-1000-8000-00805F9B34FB}_VID&0001046D",
+        );
+        child.classic_battery = Some(66.0);
+
+        let scan = build_scan(&[parent, child]);
+        assert_eq!(scan.devices.len(), 1);
+        let device = &scan.devices[0];
+        assert_eq!(device.id, "AABBCCDDEEFF");
+        assert_eq!(device.connection.kind, "bluetooth");
+        assert_eq!(
+            device.battery.as_ref().and_then(|battery| battery.percent),
+            Some(66.0)
+        );
+    }
+
+    #[test]
+    fn merges_same_name_bluetooth_records_without_address() {
+        let first = record("MX Keys", "Bluetooth", r"BTHENUM\DEV_1234");
+        let second = record("MX Keys", "Bluetooth", r"BTHENUM\DEV_5678");
+
+        let scan = build_scan(&[first, second]);
+        assert_eq!(scan.devices.len(), 1);
+        assert_eq!(scan.devices[0].name, "MX Keys");
+    }
+
+    #[test]
+    fn merges_same_name_bluetooth_records_with_different_addresses() {
+        let first = record("MX Keys", "Keyboard", r"BTHENUM\DEV_AABBCCDDEEFF");
+        let second = record("MX Keys", "Keyboard", r"BTHENUM\DEV_112233445566");
+
+        let scan = build_scan(&[first, second]);
+        assert_eq!(scan.devices.len(), 1);
+        assert_eq!(scan.devices[0].id, "AABBCCDDEEFF");
+    }
+
+    #[test]
+    fn disconnected_bluetooth_record_keeps_address_id() {
+        let mut item = record("MX Keys", "Keyboard", r"BTHENUM\DEV_AABBCCDDEEFE");
+        item.connected = Some(false);
+
+        let scan = build_scan(&[item]);
+        assert_eq!(scan.devices.len(), 1);
+        assert_eq!(scan.devices[0].id, "AABBCCDDEEFE");
         assert!(!scan.devices[0].connected);
     }
 }

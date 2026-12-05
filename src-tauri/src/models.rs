@@ -755,7 +755,7 @@ mod tests {
 
     #[test]
     fn date_helpers() {
-        assert!(is_date_only("2026-02-29") == false);
+        assert!(!is_date_only("2026-02-29"));
         assert!(is_date_only("2024-02-29"));
         let today = NaiveDate::from_ymd_opt(2026, 3, 1).unwrap();
         assert_eq!(days_until("2026-03-05", today), Some(4));

@@ -155,7 +155,7 @@ fn write_snapshot(db: &Db, partial: &Path, progress: &mut dyn FnMut(BackupProgre
     impl Source<'_> {
         fn connection(&self) -> &Connection {
             match self {
-                Source::Guard(guard) => &**guard,
+                Source::Guard(guard) => guard,
                 Source::Owned(conn) => conn,
             }
         }

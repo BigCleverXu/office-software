@@ -651,7 +651,7 @@ fn firefox_profiles(ini: &Path) -> Vec<BrowserProfile> {
         }
     }
     flush(&mut current, &mut profiles);
-    profiles.sort_by(|left, right| right.0.cmp(&left.0));
+    profiles.sort_by_key(|profile| std::cmp::Reverse(profile.0));
     profiles.into_iter().map(|(_, profile)| profile).collect()
 }
 

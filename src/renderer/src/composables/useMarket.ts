@@ -1,4 +1,4 @@
-import { computed, onMounted, onUnmounted, ref } from 'vue'
+import { computed, getCurrentInstance, onMounted, onUnmounted, ref } from 'vue'
 import type { ComputedRef, Ref } from 'vue'
 import type {
   AddWatchResult,
@@ -225,17 +225,20 @@ export function useMarket(): UseMarket {
     }
   }
 
-  onMounted(async () => {
-    applyState(await window.api.market.getState())
-    loaded.value = true
-    unsubscribe = window.api.market.onStateChanged((state) => {
-      applyState(state)
+  // 测试中可能直接调用该 composable；无组件实例时跳过生命周期注册，避免 Vue 告警。
+  if (getCurrentInstance()) {
+    onMounted(async () => {
+      applyState(await window.api.market.getState())
+      loaded.value = true
+      unsubscribe = window.api.market.onStateChanged((state) => {
+        applyState(state)
+      })
     })
-  })
 
-  onUnmounted(() => {
-    unsubscribe?.()
-  })
+    onUnmounted(() => {
+      unsubscribe?.()
+    })
+  }
 
   return {
     snapshot,

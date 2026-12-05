@@ -45,6 +45,9 @@ const {
 /** 运行安装程序失败时的提示，重新下载或切换版本时清空 */
 const openFailed = ref(false)
 
+/** 打开发行版页面失败时的提示，切换版本时清空 */
+const releasePageFailed = ref(false)
+
 const currentVersion = computed(() => props.result?.currentVersion ?? '')
 
 /** 仅在「发现新版本」时返回发行版信息，供模板渲染正文 */
@@ -96,6 +99,22 @@ const percentText = computed(() => `${progress.value?.percent ?? 0}%`)
 /** 是否已完成下载 */
 const isDownloaded = computed(() => downloadState.value.status === 'completed')
 
+/** 下载状态文案 */
+const downloadStatusText = computed(() => {
+  const current = downloadState.value
+  if (current.status === 'downloading') {
+    return (progress.value?.transferred ?? 0) > 0 ? '下载中' : '等待中'
+  }
+  switch (current.status) {
+    case 'completed':
+      return '已完成'
+    case 'failed':
+      return '下载失败'
+    default:
+      return '等待下载'
+  }
+})
+
 /** 是否下载失败 */
 const isDownloadFailed = computed(() => downloadState.value.status === 'failed')
 
@@ -143,9 +162,15 @@ const dialogDescription = computed(() => {
   }
 })
 
-const openReleasePage = (): void => {
-  if (props.result?.status === 'update-available') {
-    window.open(props.result.release.pageUrl)
+/** 打开发行版页面，失败时在弹窗内提示 */
+const openReleasePage = async (): Promise<void> => {
+  const url = release.value?.pageUrl
+  if (!url) return
+  releasePageFailed.value = false
+  try {
+    await window.api.update.openReleasePage(url)
+  } catch {
+    releasePageFailed.value = true
   }
 }
 
@@ -155,6 +180,7 @@ watch(
   () => {
     reset()
     openFailed.value = false
+    releasePageFailed.value = false
   }
 )
 
@@ -245,12 +271,29 @@ const runInstaller = async (): Promise<void> => {
             </span>
           </div>
 
+          <div class="flex items-center justify-between gap-2">
+            <span class="text-sm font-medium">{{ downloadStatusText }}</span>
+            <span
+              v-if="isDownloading"
+              class="text-muted-foreground text-xs"
+            >{{ percentText }}</span>
+          </div>
+
           <template v-if="isDownloading">
             <Progress :model-value="progress?.percent ?? 0" />
             <div class="text-muted-foreground flex justify-between text-xs">
-              <span>{{ percentText }}</span>
               <span>已下载 {{ transferredText }} / {{ totalText }}</span>
             </div>
+          </template>
+
+          <template v-if="isDownloadFailed">
+            <p class="text-destructive text-sm">{{ downloadErrorText }}</p>
+            <p
+              v-if="downloadErrorDetail"
+              class="text-muted-foreground text-xs break-all"
+            >
+              诊断信息：{{ downloadErrorDetail }}
+            </p>
           </template>
         </div>
 
@@ -258,17 +301,14 @@ const runInstaller = async (): Promise<void> => {
           当前系统暂无可直接下载的安装包
         </p>
 
-        <p v-if="isDownloadFailed" class="text-destructive text-sm">
-          {{ downloadErrorText }}
-        </p>
-        <p
-          v-if="isDownloadFailed && downloadErrorDetail"
-          class="text-muted-foreground text-xs break-all"
-        >
-          诊断信息：{{ downloadErrorDetail }}
-        </p>
         <p v-if="openFailed" class="text-destructive text-sm">
           无法打开安装程序，请从文件夹中手动运行
+        </p>
+        <p
+          v-if="releasePageFailed"
+          class="text-destructive text-sm break-all"
+        >
+          无法打开浏览器，请手动访问：{{ release.pageUrl }}
         </p>
       </div>
 

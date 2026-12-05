@@ -1,6 +1,6 @@
 # reminder-app（Rust + Tauri 2）
 
-> 当前版本：3.0.2
+> 当前版本：3.0.3
 
 桌面端效率工具：把「定时提醒、日历、喝水、行情、积存金、天气、热点新闻、便签、文件搜索、设备调节、网站快捷打开、单机小游戏」收进一个常驻托盘的小窗口。
 
@@ -21,12 +21,13 @@
 | 热点   | 聚合 22 个平台的热点新闻，可自选订阅哪些平台                                                                                                                                                |
 | 便签   | 本地记录、分类管理、批量整理、置顶与检索                                                                                                                                                    |
 | 搜索   | 启动后自动扫描本机全部本地磁盘并常驻内存索引，百万级文件毫秒级出结果；不设固定索引条数上限，超软阈值仅提示；空格 / Enter 即时预览，Windows 首次启动自动安装 NTFS 索引服务（一次管理员授权） |
-| 设备   | 查看系统 / 主板 / CPU / 内存 / 磁盘信息与外接设备清单；按蓝牙 / USB / 2.4G 分组展示连接方式与电量；Windows 支持 Razer 2.4G 鼠标电量                                                                 |
+| 设备   | 查看系统 / 主板 / CPU / 内存 / 磁盘信息与外接设备清单；按蓝牙 / USB / 2.4G 分组展示连接方式与电量；Windows 支持 Razer 2.4G 鼠标电量，USB 设备展示名称、厂商、设备 ID 与连接状态                                                                 |
+| 任务   | 进程与性能监控：CPU / 内存 / 磁盘 / 网络实时指标与曲线，支持进程搜索、分组、排序、结束进程树与定位可执行文件                                                                                 |
 | 网站   | 常用网站快捷打开，一个站点可同时指定多个浏览器 / 角色并一次全部打开；支持编组批量启动                                                                                                       |
 | 游戏   | 纯单机小游戏：像素风「恐龙快跑」与「管道鸟」                                                                                                                                                |
 | 设置   | 分类管理开机自启、主题、模块显示、数据目录与备份、检查更新                                                                                                                                  |
 
-设备模块数据源：macOS 使用 `system_profiler` / `ioreg` 采集硬件与蓝牙电量；macOS 暂时禁用 Logitech HID++ 2.4G 扫描（hidapi/IOHIDManager 在后台线程会触发 SIGTRAP 闪退，改由独立方案验证后再恢复），Windows 使用 `sysinfo` / WMI / SetupAPI（PowerShell 兜底）与 BLE GATT / HID++。Windows 额外支持 Razer 2.4G 鼠标（VID `0x1532`）：通过 HID 厂商报告读取电量（命令 `0x07/0x80`）与充电状态（`0x07/0x84`），已针对 Razer Viper Ultimate（0x007A 有线 / 0x007B 接收器，事务 ID 0xFF、接口 0，等待约 59.9ms）做型号适配；若设备已识别但电量命令超时、忙或不支持，仍会显示设备并标注「电量暂不可用」，不展示虚假百分比，其他无电量设备照常隐藏。2.4G 连接属于启发式识别，界面会以「推断」标注；macOS 下 2.4G 设备电量暂不可用，HID++ 保持禁用。
+设备模块数据源：macOS 使用 `system_profiler` / `ioreg` 采集硬件与蓝牙电量；macOS 暂时禁用 Logitech HID++ 2.4G 扫描（hidapi/IOHIDManager 在后台线程会触发 SIGTRAP 闪退，改由独立方案验证后再恢复），Windows 使用 `sysinfo` / WMI / SetupAPI（PowerShell 兜底）与 BLE GATT / HID++。蓝牙外设按系统接口枚举：macOS 合并 `system_profiler` 的已连接设备、IOKit `AppleDeviceManagementHIDEventService` 电量与 `pmset -g accps` 配件电量（IOBluetooth 作为音频设备兜底，覆盖 HUAWEI FreeBuds 等第三方蓝牙耳机），Windows 读取 PnP 蓝牙电量属性（GATT 作为增强）；已连接的蓝牙鼠标、键盘、耳机/音箱与手柄即使暂时读不到电量也会展示，并标注「电量暂不可用」，未连接的已配对设备不会出现。USB 设备在独立区域展示名称、厂商、设备 ID、型号与连接状态；macOS 的 USB 设备同时从 `system_profiler` 的 `SPUSBDataType` 与 IORegistry 的 `IOHIDDevice` 合并采集，覆盖经拓展坞接入的 USB 键鼠——这类 HID 设备在系统「系统报告 → USB」中可能不显示，但应用仍会展示。Windows 额外支持 Razer 2.4G 鼠标（VID `0x1532`）：通过 HID 厂商报告读取电量（命令 `0x07/0x80`）与充电状态（`0x07/0x84`），已针对 Razer Viper Ultimate（0x007A 有线 / 0x007B 接收器，事务 ID 0xFF、接口 0，等待约 59.9ms）做型号适配；若设备已识别但电量命令超时、忙或不支持，仍会显示设备并标注「电量暂不可用」，不展示虚假百分比，其他无电量设备照常隐藏。2.4G 连接属于启发式识别，界面会以「推断」标注；macOS 下 2.4G 设备电量暂不可用，HID++ 保持禁用。
 
 ## 技术栈
 
@@ -51,13 +52,12 @@ office-software/
 │  │  ├─ db.rs                  # schema v14、迁移、旧 JSON 导入、数据库路径
 │  │  ├─ models.rs              # 共享 DTO 与规范化函数
 │  │  ├─ state.rs               # AppState、提醒调度器
-│  │  ├─ modules/               # alarms/calendar/water/market/gold/weather/news/notes/files/sites/devices/update/settings
+│  │  ├─ modules/               # alarms/calendar/water/market/gold/weather/news/notes/files/devices/tasks/sites/update/settings
 │  │  └─ lib.rs                 # Tauri 启动、窗口、托盘、协议、命令注册
 │  ├─ capabilities/             # Tauri 权限
 │  ├─ icons/                    # 应用与托盘图标
 │  └─ Cargo.toml
 ├─ tests/                       # Vitest（shared/renderer/games）
-├─ docs/                        # 功能映射、部署与一致性测试报告
 ├─ package.json
 ├─ vite.config.ts
 └─ README.md
@@ -115,7 +115,7 @@ pnpm tauri build
 
 ## 实现说明
 
-- 窗口、侧边栏、12 个模块与全部弹窗复用原 Vue 组件；桥接层安装完成后才动态加载页面，避免 composable 顶层访问 `window.api`。
+- 窗口、侧边栏、13 个模块与全部弹窗均由 Vue 组件实现；桥接层安装完成后才动态加载页面，避免 composable 顶层访问 `window.api`。
 - Rust 命令统一返回 camelCase JSON，与 `src/shared/*` 中的 TypeScript 类型逐字段对齐；事件沿用原 IPC 通道名（如 `alarms:changed`、`market:state-changed`）。
 - 文件预览通过自定义 `app-file` 协议提供，仅允许访问已配置搜索目录内的文件，支持 Range 请求。
 - 提醒调度每 15 秒检查一次；A 股交易时段 3 秒、美股 5 秒刷新，连续失败 3 次退避 30 秒；金价 10 秒刷新；天气 10 分钟刷新。
@@ -123,10 +123,25 @@ pnpm tauri build
 - 文件搜索使用常驻内存索引：紧凑条目 + 去重名池、路径按需还原，查询为单趟并行扫描，不会随文件数增加退化为全表 `LIKE`；索引快照保存在 `files-index/index.bin`，启动直接加载。
 - 索引范围自动为本机全部本地磁盘 / 本地卷（Windows 固定盘、macOS 本地卷、Linux 本地挂载点），无需手动添加目录；扫描在后台分批写入，期间即可搜索。
 - 索引更新：macOS / Linux 使用系统文件事件（FSEvents / inotify）；Windows 首次启动自动提权安装并启动 NTFS 索引服务（只读卷元数据），用 USN 日志做秒级增量。用户拒绝授权后不再重复弹窗，自动回退普通遍历，可在「索引状态」中重试安装。
-- 文件索引每 24 小时在后台核对一次；单次索引超过 500 万条时停止并提示，避免内存失控。
+- 文件索引每 24 小时在后台核对一次；不设固定条数上限，超过 1000 万条或估算内存超过约 1.5 GB 时仅给出非阻断提示，避免超大磁盘下内存失控。
 - 扫描进度分为「统计文件总数」与「建立索引」两个阶段，进度条按「已处理 / 总数」实时增长；文件搜索在阻塞线程池执行，结果列表使用固定行高虚拟滚动，索引期间输入与滚动保持流畅。
 
 ## 更新记录
+
+### 3.0.3
+
+- 新增「任务」模块：进程列表支持搜索、应用分组、多列排序与结束进程 / 进程树，可定位可执行文件并展示应用图标；性能页展示 CPU、内存、交换分区、磁盘读写与网络收发的实时指标和曲线，仅面板可见时轮询，可随时暂停。
+- 设备模块重构为「硬件信息 + 外设」双采集：硬件页展示系统、主板、CPU、内存与磁盘；外设按蓝牙 / USB / 2.4G 分组，USB 设备独立展示名称、厂商、设备 ID、型号与连接状态。
+- 蓝牙外设统一枚举与多源合并：macOS 合并 `system_profiler`、IOKit、`pmset` 与 IOBluetooth 数据；Windows 读取 PnP 蓝牙电量属性并以 BLE GATT 增强。已连接的蓝牙键鼠、耳机 / 音箱与手柄即使读不到电量也会展示并标注「电量暂不可用」。
+- macOS 通过 IORegistry `IOHIDDevice` 补充经拓展坞接入的 USB 键鼠；设备卡片新增蓝牙 / 2.4G / USB 连接徽标与电量缓存「上次读取」提示。
+- Windows 新增 Razer 2.4G 鼠标电量支持（VID `0x1532`，命令 `0x07/0x80`、`0x07/0x84`），适配 Viper Ultimate（0x007A / 0x007B），增加响应校验与忙 / 超时重试；读取失败时展示降级卡片而非隐藏设备。
+- 取消文件索引 500 万条硬上限，改为超过 1000 万条或估算内存约 1.5 GB 时给出非阻断提示；macOS 跳过 `/System/Volumes` 固件链接重复路径。
+- 文件搜索结果支持空格键预览；预览头使用结果元数据即时渲染，内容异步加载并带 20 条 / 60 秒短时缓存；修复结果列表描边裁切并保持滚动条位置稳定。
+- 快照保存改为脏标记 + 代际 + 后台单飞写盘，zstd 压缩级别由 3 降至 1，长期使用后保存不再卡顿；加载与保存日志附带耗时便于排查。
+- 「检查更新」支持在应用内打开发行版页面（限制为官方仓库 Releases 地址），浏览器打开失败时弹窗内提示；下载状态统一为等待 / 下载中 / 完成 / 失败文案。
+- 清理未使用依赖与死代码，修复全部 Clippy 告警并统一 `cargo fmt`；调整 Vite 分包告警阈值，修复 Vue 生命周期调用告警。
+- 应用图标按 macOS Big Sur 网格重新生成；macOS 托盘改用模板图，左键点击可显示并聚焦主窗口。
+- 版本号同步至 `package.json`、`tauri.conf.json` 与 `Cargo.toml`。
 
 ### 3.0.2
 
@@ -159,9 +174,9 @@ pnpm tauri build
 
 ## 已知差异与限制
 
-实现与验证过程中确认的差异，详见 [功能一致性测试报告](docs/PARITY-TEST-REPORT.md)：
+实现与验证过程中确认的差异：
 
-- 设备模块 macOS 功能完整；Windows 为 PowerShell 基础枚举，逐设备音量等能力尚未完全对齐；Linux 提示不支持（与原版一致）。
+- 设备模块 macOS / Windows 已支持硬件信息与蓝牙 / USB / 2.4G 外设采集；Linux 提示不支持（与原版一致）。Windows 蓝牙电量依赖系统 PnP 属性与 BLE GATT，个别设备可能读不到电量，卡片会标注「电量暂不可用」。
 - Windows Razer 2.4G 鼠标电量依赖厂商 HID 报告（VID `0x1532`，命令 `0x07/0x80`、`0x07/0x84`），部分型号或 Synapse 独占访问下可能读取失败；失败时卡片显示「电量暂不可用」。macOS 不启用 Razer HID，HID++ 仍保持禁用。
 - 系统通知点击后唤起窗口依赖系统行为；价格提醒通知点击直达行情页的定向跳转在部分平台可能仅激活应用。
 - Windows 使用无边框窗口 + 自绘最小化 / 最大化 / 关闭控件，macOS / Linux 保留原生标题栏；Windows 实机回归尚未执行。

@@ -25,6 +25,9 @@ export default defineConfig({
   build: {
     target: process.env.TAURI_ENV_PLATFORM === 'windows' ? 'chrome105' : 'safari13',
     minify: process.env.TAURI_ENV_DEBUG ? false : 'esbuild',
-    sourcemap: Boolean(process.env.TAURI_ENV_DEBUG)
+    sourcemap: Boolean(process.env.TAURI_ENV_DEBUG),
+    // Tauri 桌面端单窗口从本地加载资源，主包约 1 MB；桌面场景下 500 kB
+    // 的通用 Web 阈值会产生无意义告警，这里按实际打包体积设置上限。
+    chunkSizeWarningLimit: 1100
   }
 })

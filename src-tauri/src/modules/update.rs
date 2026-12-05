@@ -11,6 +11,15 @@ use tauri::{AppHandle, Emitter, Manager, State};
 const GITHUB_RELEASES: &str =
     "https://api.github.com/repos/BigCleverXu/office-software/releases/latest";
 const DOWNLOAD_PREFIX: &str = "/BigCleverXu/office-software/releases/download/";
+const RELEASE_PAGE_PREFIX: &str = "https://github.com/BigCleverXu/office-software/releases/";
+
+fn is_allowed_download_url(url: &str) -> bool {
+    url.contains(DOWNLOAD_PREFIX)
+}
+
+fn is_allowed_release_page(url: &str) -> bool {
+    url.starts_with(RELEASE_PAGE_PREFIX)
+}
 
 pub struct UpdateService {
     version: String,
@@ -206,7 +215,26 @@ impl UpdateService {
         self.snapshot.lock().clone()
     }
 
-    fn download(self: Arc<Self>, app: AppHandle, asset: Value) {
+    /// 统一写入失败快照并返回失败终态，避免各处重复拼装
+    fn fail(&self, asset: &Value, reason: &str, detail: Option<String>) -> Value {
+        let mut snapshot = json!({
+            "status": "failed",
+            "asset": asset,
+            "reason": reason
+        });
+        if let Some(detail) = detail.clone() {
+            snapshot["detail"] = json!(detail);
+        }
+        *self.snapshot.lock() = snapshot;
+        let mut result = json!({ "status": "failed", "reason": reason });
+        if let Some(detail) = detail {
+            result["detail"] = json!(detail);
+        }
+        result
+    }
+
+    /// 执行完整下载并返回终态（completed / cancelled / failed）
+    async fn download(self: Arc<Self>, app: AppHandle, asset: Value) -> Value {
         let name = asset
             .get("name")
             .and_then(|value| value.as_str())
@@ -217,12 +245,28 @@ impl UpdateService {
             .and_then(|value| value.as_str())
             .unwrap_or("")
             .to_string();
-        if !url.contains(DOWNLOAD_PREFIX) {
-            *self.snapshot.lock() = json!({
-                "status": "failed", "asset": asset, "reason": "invalid-asset", "detail": "下载地址不在允许范围"
-            });
-            return;
+        if !is_allowed_download_url(&url) {
+            return self.fail(
+                &asset,
+                "invalid-asset",
+                Some("下载地址不在允许范围".to_string()),
+            );
         }
+        if self
+            .snapshot
+            .lock()
+            .get("status")
+            .and_then(|value| value.as_str())
+            == Some("downloading")
+        {
+            return json!({ "status": "failed", "reason": "busy" });
+        }
+        self.cancel.store(false, Ordering::SeqCst);
+        let asset_size = asset
+            .get("size")
+            .and_then(|value| value.as_i64())
+            .unwrap_or(0)
+            .max(0) as u64;
         let dir = app
             .path()
             .temp_dir()
@@ -236,101 +280,102 @@ impl UpdateService {
             "progress": {
                 "fileName": name,
                 "transferred": 0,
-                "total": 0,
+                "total": asset_size,
                 "percent": 0
             }
         });
-        self.cancel.store(false, Ordering::SeqCst);
-        let cancel = self.cancel.clone();
-        tauri::async_runtime::spawn(async move {
-            let client = match reqwest::Client::builder()
-                .user_agent("reminder-app")
-                .timeout(std::time::Duration::from_secs(60))
-                .build()
-            {
-                Ok(client) => client,
-                Err(_) => {
-                    *self.snapshot.lock() = json!({
-                        "status": "failed", "asset": asset, "reason": "unknown"
-                    });
-                    return;
-                }
-            };
-            let response = match client.get(&url).send().await {
-                Ok(response) => response,
-                Err(error) => {
-                    let reason = if error.is_timeout() {
-                        "timeout"
-                    } else {
-                        "network"
-                    };
-                    *self.snapshot.lock() = json!({
-                        "status": "failed", "asset": asset, "reason": reason
-                    });
-                    return;
-                }
-            };
-            if !response.status().is_success() {
-                *self.snapshot.lock() = json!({
-                    "status": "failed", "asset": asset, "reason": "http", "detail": format!("HTTP {}", response.status())
-                });
-                return;
-            }
-            let total = response.content_length().unwrap_or(0);
-            let mut file = match std::fs::File::create(&file_path) {
-                Ok(file) => file,
-                Err(_) => {
-                    *self.snapshot.lock() = json!({
-                        "status": "failed", "asset": asset, "reason": "write"
-                    });
-                    return;
-                }
-            };
-            let mut transferred = 0u64;
-            let mut stream = response.bytes_stream();
-            while let Some(chunk) = stream.next().await {
-                if cancel.load(Ordering::SeqCst) {
-                    *self.snapshot.lock() = json!({ "status": "idle" });
-                    return;
-                }
-                let Ok(chunk) = chunk else {
-                    *self.snapshot.lock() = json!({
-                        "status": "failed", "asset": asset, "reason": "network"
-                    });
-                    return;
-                };
-                if file.write_all(&chunk).is_err() {
-                    *self.snapshot.lock() = json!({
-                        "status": "failed", "asset": asset, "reason": "write"
-                    });
-                    return;
-                }
-                transferred += chunk.len() as u64;
-                let percent = if total > 0 {
-                    ((transferred as f64 / total as f64) * 100.0).round() as i64
+        let client = match reqwest::Client::builder()
+            .user_agent("reminder-app")
+            .timeout(std::time::Duration::from_secs(60))
+            .build()
+        {
+            Ok(client) => client,
+            Err(_) => return self.fail(&asset, "unknown", None),
+        };
+        let response = match client.get(&url).send().await {
+            Ok(response) => response,
+            Err(error) => {
+                let reason = if error.is_timeout() {
+                    "timeout"
                 } else {
-                    0
+                    "network"
                 };
-                let progress = json!({
-                    "fileName": name,
-                    "transferred": transferred,
-                    "total": total,
-                    "percent": percent.clamp(0, 100)
-                });
-                *self.snapshot.lock() = json!({
-                    "status": "downloading",
-                    "asset": asset,
-                    "progress": progress
-                });
-                let _ = app.emit("update:download-progress", progress);
+                return self.fail(&asset, reason, None);
             }
-            *self.snapshot.lock() = json!({
-                "status": "completed",
-                "asset": asset,
+        };
+        if !response.status().is_success() {
+            let detail = format!("HTTP {}", response.status());
+            return self.fail(&asset, "http", Some(detail));
+        }
+        let total = response.content_length().unwrap_or(asset_size);
+        let mut file = match std::fs::File::create(&file_path) {
+            Ok(file) => file,
+            Err(_) => return self.fail(&asset, "write", None),
+        };
+        let mut transferred = 0u64;
+        let mut last_percent: i64 = 0;
+        let mut last_emit = std::time::Instant::now();
+        let mut stream = response.bytes_stream();
+        while let Some(chunk) = stream.next().await {
+            if self.cancel.load(Ordering::SeqCst) {
+                drop(file);
+                let _ = std::fs::remove_file(&file_path);
+                *self.snapshot.lock() = json!({ "status": "idle" });
+                return json!({ "status": "cancelled" });
+            }
+            let Ok(chunk) = chunk else {
+                return self.fail(&asset, "network", None);
+            };
+            if file.write_all(&chunk).is_err() {
+                return self.fail(&asset, "write", None);
+            }
+            transferred += chunk.len() as u64;
+            let percent = if total > 0 {
+                (((transferred as f64 / total as f64) * 100.0).round() as i64).clamp(0, 100)
+            } else {
+                0
+            };
+            let progress = json!({
                 "fileName": name,
-                "filePath": file_path.to_string_lossy()
+                "transferred": transferred,
+                "total": total,
+                "percent": percent
             });
+            *self.snapshot.lock() = json!({
+                "status": "downloading",
+                "asset": asset,
+                "progress": progress
+            });
+            let now = std::time::Instant::now();
+            if percent != last_percent
+                || now.duration_since(last_emit) >= std::time::Duration::from_millis(100)
+            {
+                let _ = app.emit("update:download-progress", &progress);
+                last_percent = percent;
+                last_emit = now;
+            }
+        }
+        drop(file);
+        if total > 0 {
+            let final_progress = json!({
+                "fileName": name,
+                "transferred": total,
+                "total": total,
+                "percent": 100
+            });
+            let _ = app.emit("update:download-progress", &final_progress);
+        }
+        *self.snapshot.lock() = json!({
+            "status": "completed",
+            "asset": asset,
+            "fileName": name,
+            "filePath": file_path.to_string_lossy()
         });
+        json!({
+            "status": "completed",
+            "fileName": name,
+            "filePath": file_path.to_string_lossy()
+        })
     }
 }
 
@@ -351,10 +396,12 @@ pub async fn update_check(state: State<'_, AppState>) -> Result<Value, String> {
 }
 
 #[tauri::command]
-pub fn update_download(app: AppHandle, state: State<'_, AppState>, asset: Value) -> Value {
-    let service = state.update.clone();
-    service.clone().download(app, asset);
-    service.snapshot()
+pub async fn update_download(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    asset: Value,
+) -> Result<Value, String> {
+    Ok(state.update.clone().download(app, asset).await)
 }
 
 #[tauri::command]
@@ -384,6 +431,16 @@ pub fn update_show_in_folder(file_path: String) -> Result<(), String> {
     reveal_in_file_manager(&file_path)
 }
 
+#[tauri::command]
+pub fn update_open_release_page(app: AppHandle, url: String) -> Result<(), String> {
+    if !is_allowed_release_page(&url) {
+        return Err("发行版页面地址无效".to_string());
+    }
+    tauri_plugin_opener::OpenerExt::opener(&app)
+        .open_url(url, None::<String>)
+        .map_err(|error| format!("打开浏览器失败：{error}"))
+}
+
 #[allow(dead_code)]
 fn _open_dir(path: &str) {
     let _ = open_in_file_manager(path);
@@ -401,5 +458,29 @@ mod tests {
         assert!(!newer_than("2.11.5", "2.11.6"));
         assert!(newer_than("3.0.0", "2.99.99"));
         assert_eq!(normalize_version("v2.11.6"), "2.11.6");
+    }
+
+    #[test]
+    fn allowed_download_url() {
+        assert!(is_allowed_download_url(
+            "https://github.com/BigCleverXu/office-software/releases/download/v3.0.2/app.dmg"
+        ));
+        assert!(!is_allowed_download_url(
+            "https://example.com/releases/download/v3.0.2/app.dmg"
+        ));
+        assert!(!is_allowed_download_url("https://example.com/app.dmg"));
+    }
+
+    #[test]
+    fn allowed_release_page() {
+        assert!(is_allowed_release_page(
+            "https://github.com/BigCleverXu/office-software/releases/tag/v3.0.2"
+        ));
+        assert!(!is_allowed_release_page(
+            "https://github.com/OtherOwner/office-software/releases/tag/v3.0.2"
+        ));
+        assert!(!is_allowed_release_page(
+            "https://example.com/BigCleverXu/office-software/releases/tag/v3.0.2"
+        ));
     }
 }

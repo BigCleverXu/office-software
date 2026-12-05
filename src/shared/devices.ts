@@ -209,6 +209,19 @@ export const DEVICE_CONNECTION_LABELS: Record<DeviceConnection, string> = {
   unknown: '未知'
 }
 
+/**
+ * 蓝牙外设中即使读不到电量也需要展示的类别。
+ *
+ * 显示器、其他类别通常不通过蓝牙作为外设使用，保持隐藏以免噪声。
+ */
+export const BLUETOOTH_BATTERY_KINDS: readonly DeviceKind[] = [
+  'mouse',
+  'keyboard',
+  'headset',
+  'speaker',
+  'gamepad'
+]
+
 /** 电池分级名称映射 */
 export const BATTERY_TIER_LABELS: Record<BatteryTier, string> = {
   critical: '电量严重不足',
@@ -311,13 +324,46 @@ export function batteryHintOf(tier: BatteryTier): string {
 }
 
 /**
- * 有电量设备过滤。
+ * 是否为需要展示的蓝牙外设（品类命中 BLUETOOTH_BATTERY_KINDS）。
  *
- * 保留 connected === true、battery 非空，且满足以下之一的设备：
+ * 仅判定连接方式与类别，不关心电量是否可读。
+ */
+export function isBluetoothPeripheral(peripheral: PeripheralInfo): boolean {
+  return (
+    peripheral.connection.type === 'bluetooth' &&
+    BLUETOOTH_BATTERY_KINDS.includes(peripheral.kind)
+  )
+}
+
+/**
+ * 无真实电量时的连接状态文案。
+ *
+ * 蓝牙 / 2.4G / USB 说明设备已连接、仅电量不可用；其余连接方式只提示电量不可用。
+ */
+export function batteryUnavailableHintOf(
+  connection: DeviceConnection
+): string {
+  switch (connection) {
+    case 'bluetooth':
+      return '蓝牙已连接，电量暂不可用'
+    case 'wireless_24g':
+      return '2.4G 已连接，电量暂不可用'
+    case 'usb':
+      return 'USB 已连接，电量暂不可用'
+    default:
+      return '电量暂不可用'
+  }
+}
+
+/**
+ * 外设电量卡片过滤。
+ *
+ * 保留 connected === true，且满足以下任一条件的设备：
  * - battery.percent 非空（正常上报电量）；
- * - battery.source === 'razer_hid'（Razer 2.4G 识别成功但电量读取失败，需降级展示）。
- * 并保持入参顺序。非数组输入返回空数组，数组中的 null / 非对象元素与
- * battery 为 undefined 的元素直接跳过。
+ * - battery.source === 'razer_hid'（Razer 2.4G 识别成功但电量读取失败，需降级展示）；
+ * - 蓝牙鼠标 / 键盘 / 耳机音箱 / 手柄（电量可能为 null，仍展示连接状态）。
+ * 其余无电量、非蓝牙、非 Razer 设备保持隐藏。输出保持入参顺序；
+ * 非数组输入返回空数组，数组中的 null / 非对象元素直接跳过。
  */
 export function batteryDevicesOf(
   peripherals: PeripheralInfo[]
@@ -326,17 +372,63 @@ export function batteryDevicesOf(
     return []
   }
   return peripherals.filter((peripheral): peripheral is PeripheralInfo => {
-    if (
-      !peripheral ||
-      peripheral.connected !== true ||
-      peripheral.battery == null
-    ) {
+    if (!peripheral || peripheral.connected !== true) {
       return false
     }
-    return (
-      peripheral.battery.percent != null ||
-      peripheral.battery.source === 'razer_hid'
-    )
+    if (isBluetoothPeripheral(peripheral)) {
+      return true
+    }
+    const battery = peripheral.battery
+    if (!battery) {
+      return false
+    }
+    return battery.percent != null || battery.source === 'razer_hid'
+  })
+}
+
+/**
+ * USB 设备列表过滤（「USB 设备」信息区使用）。
+ *
+ * 只保留 connected === true 且 connection.type === 'usb' 的外设；跳过 null、
+ * 非对象与名称为空（trim 后）的元素。按 id（trim 后）去重，id 为空时退化按
+ * 小写名称去重，保持首次出现的条目；最终按名称（'zh-Hans-CN'）排序，名称相同
+ * 再按 id 排序。非数组输入返回空数组。
+ */
+export function usbDevicesOf(peripherals: PeripheralInfo[]): PeripheralInfo[] {
+  if (!Array.isArray(peripherals)) {
+    return []
+  }
+  const seen = new Set<string>()
+  const devices: PeripheralInfo[] = []
+  for (const peripheral of peripherals) {
+    if (!peripheral || typeof peripheral !== 'object') {
+      continue
+    }
+    const name =
+      typeof peripheral.name === 'string' ? peripheral.name.trim() : ''
+    if (name.length === 0) {
+      continue
+    }
+    if (
+      peripheral.connected !== true ||
+      peripheral.connection?.type !== 'usb'
+    ) {
+      continue
+    }
+    const id = typeof peripheral.id === 'string' ? peripheral.id.trim() : ''
+    const key = id.length > 0 ? `id:${id}` : `name:${name.toLowerCase()}`
+    if (seen.has(key)) {
+      continue
+    }
+    seen.add(key)
+    devices.push(peripheral)
+  }
+  return devices.sort((a, b) => {
+    const byName = a.name.localeCompare(b.name, 'zh-Hans-CN')
+    if (byName !== 0) {
+      return byName
+    }
+    return a.id.localeCompare(b.id, 'zh-Hans-CN')
   })
 }
 

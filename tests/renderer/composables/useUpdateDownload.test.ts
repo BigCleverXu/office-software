@@ -1,6 +1,7 @@
 import { reactive } from 'vue'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import type {
+  UpdateDownloadProgress,
   UpdateDownloadResult,
   UpdateDownloadSnapshot
 } from '../../../src/shared/update'
@@ -15,6 +16,9 @@ const download = vi.fn<(asset: unknown) => Promise<UpdateDownloadResult>>()
 /** 模拟的下载状态快照查询，用例内按需覆写返回值 */
 const getDownloadState = vi.fn<() => Promise<UpdateDownloadSnapshot>>()
 
+/** 捕获 composable 注册的进度回调，供用例主动推送进度事件 */
+let progressListener: ((progress: UpdateDownloadProgress) => void) | null = null
+
 /** 模拟 preload 暴露的 update API */
 function stubUpdateApi(): void {
   vi.stubGlobal('window', {
@@ -22,7 +26,14 @@ function stubUpdateApi(): void {
       update: {
         download,
         getDownloadState,
-        onDownloadProgress: () => () => undefined,
+        onDownloadProgress: (
+          callback: (progress: UpdateDownloadProgress) => void
+        ) => {
+          progressListener = callback
+          return () => {
+            progressListener = null
+          }
+        },
         cancelDownload: async () => undefined,
         openDownloaded: async () => ({ status: 'opened' }),
         showInFolder: async () => undefined
@@ -43,6 +54,7 @@ const ASSET = {
 beforeEach(() => {
   download.mockReset()
   getDownloadState.mockReset()
+  progressListener = null
   getDownloadState.mockResolvedValue({ status: 'idle' })
   resetUpdateDownloadStateForTests()
   stubUpdateApi()
@@ -179,5 +191,62 @@ describe('useUpdateDownload 从主进程快照恢复', () => {
       reason: 'http',
       detail: 'HTTP 404'
     })
+  })
+})
+
+describe('useUpdateDownload 下载状态机', () => {
+  it('下载进行中保持 downloading 并接收进度事件', async () => {
+    let resolveDownload!: (result: UpdateDownloadResult) => void
+    download.mockReturnValue(
+      new Promise<UpdateDownloadResult>((resolve) => {
+        resolveDownload = resolve
+      })
+    )
+    const { start, state, isDownloading, progress } = useUpdateDownload()
+
+    const task = start({ ...ASSET })
+
+    await vi.waitFor(() => expect(state.value.status).toBe('downloading'))
+    expect(isDownloading.value).toBe(true)
+    expect(progress.value?.percent).toBe(0)
+
+    const next = {
+      fileName: ASSET.name,
+      transferred: 512,
+      total: 1024,
+      percent: 50
+    }
+    progressListener?.(next)
+
+    expect(progress.value).toEqual(next)
+    // 回归点：进度事件到达时不能因返回快照落入 failed
+    expect(state.value.status).toBe('downloading')
+
+    resolveDownload({
+      status: 'completed',
+      fileName: ASSET.name,
+      filePath: '/tmp/app-setup.exe'
+    })
+    await task
+
+    expect(state.value).toEqual({
+      status: 'completed',
+      fileName: 'app-setup.exe',
+      filePath: '/tmp/app-setup.exe'
+    })
+  })
+
+  it('busy 失败原因透传', async () => {
+    download.mockResolvedValue({ status: 'failed', reason: 'busy' })
+    const { start, state, errorText } = useUpdateDownload()
+
+    await start({ ...ASSET })
+
+    expect(state.value).toEqual({
+      status: 'failed',
+      reason: 'busy',
+      detail: ''
+    })
+    expect(errorText.value).toContain('已有下载任务进行中')
   })
 })
