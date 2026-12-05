@@ -48,6 +48,14 @@ const BLUETOOTH_CLASS_OF_DEVICE: DEVPROPKEY = DEVPROPKEY {
 
 const BLE_BATTERY_SERVICE: u16 = 0x180F;
 const BLE_BATTERY_LEVEL: u16 = 0x2A19;
+
+/// 把 16 位蓝牙 SIG 短 UUID 展开为标准基础 UUID
+/// （`0000xxxx-0000-1000-8000-00805F9B34FB`）。
+fn bluetooth_uuid16(value: u16) -> uuid::Uuid {
+    uuid::Uuid::from_u128(
+        0x0000_0000_0000_1000_8000_0080_5F9B_34FB | ((value as u128) << 96),
+    )
+}
 const BLE_SCAN_TIMEOUT: Duration = Duration::from_millis(1500);
 const BLE_DEVICE_TIMEOUT: Duration = Duration::from_secs(6);
 const BLE_MAX_CANDIDATES: usize = 8;
@@ -427,8 +435,8 @@ async fn read_battery(peripheral: &Peripheral) -> Result<Option<f64>, btleplug::
 }
 
 async fn read_battery_connected(peripheral: &Peripheral) -> Result<Option<f64>, btleplug::Error> {
-    let service_uuid = uuid::Uuid::from_u16(BLE_BATTERY_SERVICE);
-    let level = uuid::Uuid::from_u16(BLE_BATTERY_LEVEL);
+    let service_uuid = bluetooth_uuid16(BLE_BATTERY_SERVICE);
+    let level = bluetooth_uuid16(BLE_BATTERY_LEVEL);
 
     let mut characteristics = peripheral.characteristics();
     if !characteristics

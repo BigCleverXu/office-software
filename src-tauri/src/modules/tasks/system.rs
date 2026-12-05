@@ -4,6 +4,7 @@
 //! 首次采样没有历史基线，速率统一为 0。任何初始化或刷新失败都降级为
 //! `warnings` 与空数组，不 panic。
 
+use std::cell::RefCell;
 use std::collections::HashMap;
 
 use sysinfo::{
@@ -20,7 +21,6 @@ pub struct SystemSampler {
     system: Option<System>,
     disks: Option<Disks>,
     networks: Option<Networks>,
-    gpus: Option<Gpus>,
     users: Option<Users>,
     init_warnings: Vec<String>,
     last_metrics_ms: Option<i64>,
@@ -70,14 +70,6 @@ impl SystemSampler {
             }
         };
 
-        let gpus = match Gpus::new_with_refreshed_list() {
-            Ok(gpus) => Some(gpus),
-            Err(error) => {
-                init_warnings.push(format!("GPU 信息不可用：{error}"));
-                None
-            }
-        };
-
         let users = match Users::new_with_refreshed_list() {
             Ok(users) => Some(users),
             Err(error) => {
@@ -90,7 +82,6 @@ impl SystemSampler {
             system,
             disks,
             networks,
-            gpus,
             users,
             init_warnings,
             last_metrics_ms: None,
@@ -209,10 +200,8 @@ impl SystemSampler {
             collect_networks(&mut self.networks, &mut self.net_totals, elapsed_secs);
         warnings.append(&mut net_warnings);
 
-        if let Some(gpus) = self.gpus.as_mut() {
-            gpus.refresh(true);
-        }
-        let gpus = gpu_metrics(self.gpus.as_ref());
+        let (gpus, mut gpu_warnings) = collect_gpus();
+        warnings.append(&mut gpu_warnings);
 
         Ok((
             SystemMetrics {
@@ -385,6 +374,29 @@ fn collect_networks(
     }
     *totals = next_totals;
     (metrics, Vec::new())
+}
+
+thread_local! {
+    /// `sysinfo::Gpus` 在 Windows 下包含 `PDH_HQUERY` 裸指针，不实现 `Send`，
+    /// 因而不能存进跨线程共享的 `SystemSampler`。按工作线程各持有一份，
+    /// 既保留跨刷新的 GPU 利用率差分，又不要求该类型可跨线程发送。
+    static GPU_SAMPLER: RefCell<Option<Gpus>> = const { RefCell::new(None) };
+}
+
+fn collect_gpus() -> (Vec<GpuMetric>, Vec<String>) {
+    GPU_SAMPLER.with(|cell| {
+        let mut sampler = cell.borrow_mut();
+        if sampler.is_none() {
+            match Gpus::new_with_refreshed_list() {
+                Ok(gpus) => *sampler = Some(gpus),
+                Err(error) => return (Vec::new(), vec![format!("GPU 信息不可用：{error}")]),
+            }
+        }
+        if let Some(gpus) = sampler.as_mut() {
+            gpus.refresh(true);
+        }
+        (gpu_metrics(sampler.as_ref()), Vec::new())
+    })
 }
 
 /// GPU 列表为空或初始化失败时返回空数组，由前端显示「当前平台不提供」。
