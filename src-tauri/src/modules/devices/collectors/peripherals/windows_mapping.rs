@@ -172,6 +172,20 @@ pub fn build_scan(records: &[PnPDeviceRecord]) -> PeripheralScan {
     let mut bluetooth_by_name: std::collections::HashMap<String, usize> =
         std::collections::HashMap::new();
 
+    // 同一蓝牙地址的电量可能只出现在被过滤的节点上（例如 Class 为 System 的 HFP 节点），
+    // 先按地址汇总，稍后补给缺少电量的设备。同地址取第一个有效值。
+    let mut bluetooth_batteries: std::collections::HashMap<String, f64> =
+        std::collections::HashMap::new();
+    for record in records {
+        let Some(percent) = record.classic_battery else {
+            continue;
+        };
+        let Some(address) = bluetooth::address_from_instance_id(&record.instance_id) else {
+            continue;
+        };
+        bluetooth_batteries.entry(address).or_insert(percent);
+    }
+
     for record in records {
         match decide(record) {
             RecordDecision::Exclude => {
@@ -194,17 +208,24 @@ pub fn build_scan(records: &[PnPDeviceRecord]) -> PeripheralScan {
         let connection = connection_of(record);
         let is_bluetooth = connection.kind == "bluetooth";
         let instance_id = record.instance_id.trim();
+        // 蓝牙音频设备的 PnP 名称常带 AVRCP / Stereo 等服务后缀，展示与归并统一使用
+        // 归一化名称，避免 `xxx Avrcp 传输` 这类长名称压过真实名称。
+        let display_name = if is_bluetooth {
+            bluetooth::normalize_bluetooth_name(name)
+        } else {
+            name.to_string()
+        };
         // 蓝牙设备优先使用地址作为稳定 id；父节点 BTHENUM 与同地址子节点因此可合并。
         let id = if is_bluetooth {
             bluetooth::address_from_instance_id(instance_id)
-                .unwrap_or_else(|| stable_id(name, instance_id))
+                .unwrap_or_else(|| stable_id(&display_name, instance_id))
         } else {
-            stable_id(name, instance_id)
+            stable_id(&display_name, instance_id)
         };
 
         let device = PeripheralInfo {
             id,
-            name: name.to_string(),
+            name: display_name,
             kind: kind_of(name, record.class.as_deref(), record.class_of_device).to_string(),
             connection,
             vendor: record
@@ -260,6 +281,26 @@ pub fn build_scan(records: &[PnPDeviceRecord]) -> PeripheralScan {
                 scan.devices.push(device);
             }
         }
+    }
+
+    // 用同地址汇总的电量补齐仍无电池的设备；已有电量绝不覆盖。
+    for device in &mut scan.devices {
+        if device.battery.is_some() {
+            continue;
+        }
+        let Some(address) = bluetooth::normalize_address(&device.id) else {
+            continue;
+        };
+        let Some(&percent) = bluetooth_batteries.get(&address) else {
+            continue;
+        };
+        device.battery = Some(BatteryInfo {
+            percent: Some(percent),
+            charging: false,
+            source: bluetooth::SOURCE_CLASSIC_BT.to_string(),
+            updated_at: Some(now_ms()),
+            stale: false,
+        });
     }
 
     scan
@@ -803,5 +844,104 @@ mod tests {
         assert_eq!(scan.devices.len(), 1);
         assert_eq!(scan.devices[0].id, "AABBCCDDEEFE");
         assert!(!scan.devices[0].connected);
+    }
+
+    /// 实机台账里的 FreeBuds Pro 节点：只有 Class 为 System 的 HFP 节点带电量。
+    fn freebuds_records() -> Vec<PnPDeviceRecord> {
+        let mut hfp = record(
+            "HUAWEI FreeBuds Pro Hands-Free AG Audio",
+            "System",
+            r"BTHENUM\{0000111E-0000-1000-8000-00805F9B34FB}_HCIBYPASS_LOCALMFG&0002\7&A22F447&2&9098380A8DCE_C00000000",
+        );
+        hfp.classic_battery = Some(100.0);
+
+        vec![
+            hfp,
+            record(
+                "HUAWEI FreeBuds Pro",
+                "MEDIA",
+                r"BTHENUM\{0000110B-0000-1000-8000-00805F9B34FB}_LOCALMFG&0002\7&A22F447&2&9098380A8DCE_C00000000",
+            ),
+            record(
+                "HUAWEI FreeBuds Pro",
+                "Bluetooth",
+                r"BTHENUM\DEV_9098380A8DCE\7&A22F447&2&BLUETOOTHDEVICE_9098380A8DCE",
+            ),
+            record(
+                "HUAWEI FreeBuds Pro Avrcp 传输",
+                "Bluetooth",
+                r"BTHENUM\{0000110E-0000-1000-8000-00805F9B34FB}_LOCALMFG&0002\7&A22F447&2&9098380A8DCE_C00000000",
+            ),
+            record(
+                "HUAWEI FreeBuds Pro Avrcp 传输",
+                "Bluetooth",
+                r"BTHENUM\{0000110C-0000-1000-8000-00805F9B34FB}_LOCALMFG&0002\7&A22F447&2&9098380A8DCE_C00000000",
+            ),
+        ]
+    }
+
+    #[test]
+    fn merges_freebuds_nodes_and_fills_battery_from_filtered_hfp() {
+        let scan = build_scan(&freebuds_records());
+
+        assert_eq!(scan.devices.len(), 1);
+        // HFP 节点被 decide() 过滤，但它的电量仍按地址补给最终设备。
+        assert_eq!(scan.hidden_device_count, 1);
+        let device = &scan.devices[0];
+        assert_eq!(device.name, "HUAWEI FreeBuds Pro");
+        assert_eq!(device.id, "9098380A8DCE");
+        assert_eq!(device.connection.kind, "bluetooth");
+        let battery = device.battery.as_ref().expect("battery");
+        assert_eq!(battery.percent, Some(100.0));
+        assert_eq!(battery.source, "classic_bt");
+        assert!(!battery.stale);
+    }
+
+    #[test]
+    fn keeps_existing_battery_over_address_fallback() {
+        let mut included = record("MX Keys", "Bluetooth", r"BTHENUM\DEV_AABBCCDDEEFF");
+        included.classic_battery = Some(60.0);
+        let mut filtered = record(
+            "MX Keys Hands-Free",
+            "System",
+            r"BTHENUM\DEV_AABBCCDDEEFF&COL01",
+        );
+        filtered.classic_battery = Some(100.0);
+
+        let scan = build_scan(&[included, filtered]);
+
+        assert_eq!(scan.devices.len(), 1);
+        assert_eq!(scan.hidden_device_count, 1);
+        assert_eq!(
+            scan.devices[0]
+                .battery
+                .as_ref()
+                .and_then(|battery| battery.percent),
+            Some(60.0)
+        );
+    }
+
+    #[test]
+    fn same_address_nodes_without_battery_keep_none() {
+        let scan = build_scan(&[
+            record("MX Keys", "Bluetooth", r"BTHENUM\DEV_AABBCCDDEEFF"),
+            record("MX Keys", "Bluetooth", r"BTHENUM\DEV_AABBCCDDEEFF&COL01"),
+        ]);
+
+        assert_eq!(scan.devices.len(), 1);
+        assert!(scan.devices[0].battery.is_none());
+    }
+
+    #[test]
+    fn normal_bluetooth_names_are_not_rewritten() {
+        assert_eq!(bluetooth::normalize_bluetooth_name("MX Keys"), "MX Keys");
+
+        let scan = build_scan(&[
+            record("MX Keys", "Bluetooth", r"BTHENUM\DEV_AABBCCDDEEFF"),
+            record("MX Keys", "Keyboard", r"BTHENUM\DEV_AABBCCDDEEFF&COL01"),
+        ]);
+
+        assert_eq!(scan.devices.len(), 1);
+        assert_eq!(scan.devices[0].name, "MX Keys");
     }
 }

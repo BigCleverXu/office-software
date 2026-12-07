@@ -1,6 +1,6 @@
 {
   "name": "reminder-app-rust",
-  "version": "3.0.3",
+  "version": "3.0.4",
   "description": "桌面端效率工具（Rust + Tauri 2）：提醒、日历、行情、天气、热点、便签、文件搜索与快捷站点",
   "private": true,
   "type": "module",

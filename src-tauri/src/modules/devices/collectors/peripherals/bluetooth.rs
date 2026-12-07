@@ -60,6 +60,66 @@ pub fn address_from_instance_id(instance_id: &str) -> Option<String> {
     normalize_address(trimmed)
 }
 
+/// 蓝牙音频设备名称里常见的服务后缀（小写比较，长后缀在前，避免部分匹配）。
+const NAME_SUFFIXES: [&str; 9] = [
+    "avrcp 传输",
+    "avrcp transport",
+    "avrcp",
+    "stereo",
+    "hands-free ag audio",
+    "hands-free",
+    "免提",
+    "麦克风",
+    "microphone",
+];
+
+/// 归一化蓝牙音频设备名称：去掉 AVRCP / Stereo / Hands-Free 等服务后缀。
+///
+/// Windows 会把同一副耳机枚举成多个名称（如 `xxx Avrcp 传输`、`xxx Hands-Free AG Audio`），
+/// 归一化后统一展示为真实名称。后缀循环剥离直到没有可剥离后缀；若剥离后为空
+/// （名称本身只有一个后缀），保留原名称，避免展示空字符串。
+pub fn normalize_bluetooth_name(name: &str) -> String {
+    let mut current = name.trim().to_string();
+    loop {
+        let mut stripped = None;
+        for suffix in NAME_SUFFIXES {
+            if let Some(rest) = strip_name_suffix(&current, suffix) {
+                stripped = Some(rest);
+                break;
+            }
+        }
+        match stripped {
+            Some(rest) if !rest.is_empty() => current = rest,
+            _ => break,
+        }
+    }
+    current
+}
+
+/// 剥离一个尾部后缀；允许后缀被括号包裹，如 `(Stereo)`、`（免提）`。
+fn strip_name_suffix(text: &str, suffix: &str) -> Option<String> {
+    let trimmed = text.trim_end();
+    if let Some(head) = strip_plain_suffix(trimmed, suffix) {
+        return Some(head.trim_end().to_string());
+    }
+    let inner = trimmed
+        .strip_suffix(')')
+        .or_else(|| trimmed.strip_suffix('）'))?;
+    let head = strip_plain_suffix(inner.trim_end(), suffix)?;
+    let head = head.trim_end();
+    let head = head.strip_suffix('(').or_else(|| head.strip_suffix('（'))?;
+    Some(head.trim_end().to_string())
+}
+
+/// 大小写不敏感地判断并剥离尾部后缀，返回剩余部分（保留原始大小写）。
+fn strip_plain_suffix(text: &str, suffix: &str) -> Option<String> {
+    if !text.to_lowercase().ends_with(suffix) {
+        return None;
+    }
+    let keep = text.chars().count().checked_sub(suffix.chars().count())?;
+    Some(text.chars().take(keep).collect())
+}
+
 /// 设备去重键：优先蓝牙地址，无地址时回退到小写名称。
 pub fn dedupe_key(device: &PeripheralInfo) -> String {
     if let Some(address) = normalize_address(&device.id) {
@@ -418,6 +478,55 @@ mod tests {
 
         let merged = merge_devices(vec![first, second]);
         assert_eq!(merged.len(), 1);
+    }
+
+    #[test]
+    fn normalizes_bluetooth_audio_service_suffixes() {
+        assert_eq!(
+            normalize_bluetooth_name("HUAWEI FreeBuds Pro Avrcp 传输"),
+            "HUAWEI FreeBuds Pro"
+        );
+        assert_eq!(
+            normalize_bluetooth_name("HUAWEI FreeBuds Pro Hands-Free AG Audio"),
+            "HUAWEI FreeBuds Pro"
+        );
+        assert_eq!(
+            normalize_bluetooth_name("HUAWEI FreeBuds Pro Stereo"),
+            "HUAWEI FreeBuds Pro"
+        );
+        assert_eq!(
+            normalize_bluetooth_name("HUAWEI FreeBuds Pro 免提"),
+            "HUAWEI FreeBuds Pro"
+        );
+        assert_eq!(
+            normalize_bluetooth_name("HUAWEI FreeBuds Pro 麦克风"),
+            "HUAWEI FreeBuds Pro"
+        );
+        assert_eq!(
+            normalize_bluetooth_name("HUAWEI FreeBuds Pro Microphone"),
+            "HUAWEI FreeBuds Pro"
+        );
+        assert_eq!(
+            normalize_bluetooth_name("HUAWEI FreeBuds Pro AVRCP Transport"),
+            "HUAWEI FreeBuds Pro"
+        );
+    }
+
+    #[test]
+    fn normalize_bluetooth_name_handles_brackets_and_edges() {
+        assert_eq!(normalize_bluetooth_name("MX Keys"), "MX Keys");
+        assert_eq!(normalize_bluetooth_name("  MX Keys  "), "MX Keys");
+        assert_eq!(
+            normalize_bluetooth_name("HUAWEI FreeBuds Pro (Stereo)"),
+            "HUAWEI FreeBuds Pro"
+        );
+        assert_eq!(
+            normalize_bluetooth_name("HUAWEI FreeBuds Pro（免提）"),
+            "HUAWEI FreeBuds Pro"
+        );
+        // 名称本身只有后缀时保留原名称，不能返回空字符串，也不能 panic。
+        assert_eq!(normalize_bluetooth_name("Stereo"), "Stereo");
+        assert_eq!(normalize_bluetooth_name(""), "");
     }
 
     #[test]

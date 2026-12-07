@@ -468,3 +468,36 @@ async fn read_battery_connected(peripheral: &Peripheral) -> Result<Option<f64>, 
     let bytes = peripheral.read(&characteristic).await?;
     Ok(windows_mapping::parse_ble_battery(&bytes))
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    #[ignore = "需要本机连接蓝牙耳机，手动执行：cargo test real_scan -- --ignored --nocapture"]
+    fn real_scan_reports_bluetooth_battery() {
+        let records = enumerate_setupapi().expect("枚举 SetupAPI");
+        let scan = windows_mapping::build_scan(&records);
+        for device in &scan.devices {
+            println!(
+                "{} | {} | {:?}% | {:?}",
+                device.name,
+                device.connection.kind,
+                device.battery.as_ref().and_then(|b| b.percent),
+                device.battery.as_ref().map(|b| b.source.as_str())
+            );
+        }
+        let Some(headset) = scan
+            .devices
+            .iter()
+            .find(|device| device.name.to_lowercase().contains("freebuds"))
+        else {
+            println!("本机未连接 FreeBuds，跳过电量断言");
+            return;
+        };
+        let percent = headset.battery.as_ref().and_then(|b| b.percent);
+        println!("FreeBuds 电量：{percent:?}");
+        assert!(percent.is_some(), "已连接的 FreeBuds 应读到电量");
+        assert_eq!(headset.name, "HUAWEI FreeBuds Pro");
+    }
+}
