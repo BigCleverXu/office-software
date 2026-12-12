@@ -525,11 +525,7 @@ const handleCheckUpdate = (): void => {
                 >
                   <Select
                     :model-value="String(current.trayLowBatteryThreshold)"
-                    :disabled="
-                      saving ||
-                      !current.trayBatteryEnabled ||
-                      !current.trayLowBatteryNotify
-                    "
+                    :disabled="saving || !current.trayBatteryEnabled"
                     @update:model-value="handleTrayLowBatteryThreshold"
                   >
                     <SelectTrigger class="w-32" aria-label="低电量阈值">
