@@ -11,6 +11,7 @@ pub mod notes;
 pub mod settings;
 pub mod sites;
 pub mod tasks;
+pub mod tray;
 pub mod update;
 pub mod water;
 pub mod weather;

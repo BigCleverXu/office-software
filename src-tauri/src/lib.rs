@@ -23,9 +23,8 @@ use modules::weather::{self, WeatherService};
 use state::{platform_id, start_alarm_scheduler, AppState};
 use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
-use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{Emitter, Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
 
 #[tauri::command]
 fn ping() -> String {
@@ -51,10 +50,7 @@ fn show_main(app: &tauri::AppHandle) {
 }
 
 fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
-    let show = MenuItem::with_id(app, "show", "显示主窗口", true, None::<&str>)?;
-    let market = MenuItem::with_id(app, "market", "打开行情", true, None::<&str>)?;
-    let quit = MenuItem::with_id(app, "quit", "退出", true, None::<&str>)?;
-    let menu = Menu::with_items(app, &[&show, &market, &quit])?;
+    let menu = modules::tray::initial_menu(app)?;
     // macOS 使用模板图（黑色 + 透明），menu bar 会按明暗主题自动反色；
     // 32px @2x 由 tray-icon 统一缩放到 18pt 高度，保证 Retina 清晰度。
     #[cfg(target_os = "macos")]
@@ -63,7 +59,7 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
     // 其他平台沿用彩色应用图标，避免黑色模板在深色任务栏不可见。
     #[cfg(not(target_os = "macos"))]
     let icon = tauri::image::Image::from_bytes(include_bytes!("../icons/32x32.png"))?;
-    let _tray = TrayIconBuilder::with_id("main")
+    let _tray = TrayIconBuilder::with_id(modules::tray::TRAY_ID)
         .icon(icon)
         .icon_as_template(true)
         .tooltip("定时提醒")
@@ -81,21 +77,8 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
             } => show_main(tray.app_handle()),
             _ => {}
         })
-        .on_menu_event(|app, event| match event.id.as_ref() {
-            "show" => show_main(app),
-            "market" => {
-                show_main(app);
-                let _ = app.emit("market:navigate", "market");
-            }
-            "quit" => {
-                if let Some(state) = app.try_state::<AppState>() {
-                    state
-                        .quitting
-                        .store(true, std::sync::atomic::Ordering::SeqCst);
-                }
-                app.exit(0);
-            }
-            _ => {}
+        .on_menu_event(|app, event| {
+            modules::tray::handle_menu_event(app, event.id.as_ref());
         })
         .build(app)?;
     Ok(())
@@ -295,6 +278,7 @@ pub fn run() {
                 site_groups,
                 devices,
                 tasks,
+                tray: Arc::new(modules::tray::TrayService::new()),
                 update: update.clone(),
             };
             let alarm_store = state.alarms.clone();
@@ -337,12 +321,12 @@ pub fn run() {
             market::start_schedulers(app.handle().clone(), market.clone());
             gold::start_scheduler(app.handle().clone(), gold.clone());
             weather::start_refresh_timer(app.handle().clone(), weather.clone());
+            modules::tray::start(app.handle().clone());
             {
                 let handle = app.handle().clone();
-                let service = market.clone();
                 tauri::async_runtime::spawn(async move {
                     loop {
-                        market::update_tray(&handle, &service);
+                        modules::tray::refresh_tooltip(&handle);
                         tokio::time::sleep(std::time::Duration::from_secs(10)).await;
                     }
                 });

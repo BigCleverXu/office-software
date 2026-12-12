@@ -3,9 +3,15 @@ import { APP_MODULE_IDS } from '../../src/shared/navigation'
 import {
   DEFAULT_APP_SETTINGS,
   DEFAULT_IMPORT_STRATEGY,
+  DEFAULT_TRAY_LOW_BATTERY_THRESHOLD,
+  DEFAULT_TRAY_REFRESH_INTERVAL_SEC,
   SETTINGS_CHANNELS,
+  TRAY_LOW_BATTERY_OPTIONS,
+  TRAY_REFRESH_INTERVAL_OPTIONS,
   normalizeAppSettings,
   normalizeImportStrategy,
+  normalizeTrayLowBatteryThreshold,
+  normalizeTrayRefreshSec,
   normalizeVisibleModules,
   type ImportBackupResult
 } from '../../src/shared/settings'
@@ -56,7 +62,11 @@ describe('normalizeAppSettings.visibleModules', () => {
     ).toEqual({
       launchAtLogin: false,
       theme: 'dark',
-      visibleModules: ['notes']
+      visibleModules: ['notes'],
+      trayBatteryEnabled: true,
+      trayBatteryRefreshSec: 30,
+      trayLowBatteryThreshold: 20,
+      trayLowBatteryNotify: true
     })
   })
 
@@ -64,7 +74,11 @@ describe('normalizeAppSettings.visibleModules', () => {
     expect(normalizeAppSettings({ theme: 'light' })).toEqual({
       launchAtLogin: false,
       theme: 'light',
-      visibleModules: [...APP_MODULE_IDS]
+      visibleModules: [...APP_MODULE_IDS],
+      trayBatteryEnabled: true,
+      trayBatteryRefreshSec: 30,
+      trayLowBatteryThreshold: 20,
+      trayLowBatteryNotify: true
     })
   })
 
@@ -75,6 +89,63 @@ describe('normalizeAppSettings.visibleModules', () => {
     expect(normalized.visibleModules).not.toBe(
       DEFAULT_APP_SETTINGS.visibleModules
     )
+  })
+})
+
+describe('托盘电量设置', () => {
+  it('默认开启、30 秒、20% 且通知开启', () => {
+    expect(DEFAULT_APP_SETTINGS.trayBatteryEnabled).toBe(true)
+    expect(DEFAULT_TRAY_REFRESH_INTERVAL_SEC).toBe(30)
+    expect(DEFAULT_TRAY_LOW_BATTERY_THRESHOLD).toBe(20)
+    expect(DEFAULT_APP_SETTINGS.trayLowBatteryNotify).toBe(true)
+    expect(TRAY_REFRESH_INTERVAL_OPTIONS).toEqual([15, 30, 60, 120])
+    expect(TRAY_LOW_BATTERY_OPTIONS).toEqual([10, 20, 30])
+  })
+
+  it('保留白名单内的自定义值', () => {
+    const settings = normalizeAppSettings({
+      trayBatteryEnabled: false,
+      trayBatteryRefreshSec: 120,
+      trayLowBatteryThreshold: 10,
+      trayLowBatteryNotify: false
+    })
+    expect(settings.trayBatteryEnabled).toBe(false)
+    expect(settings.trayBatteryRefreshSec).toBe(120)
+    expect(settings.trayLowBatteryThreshold).toBe(10)
+    expect(settings.trayLowBatteryNotify).toBe(false)
+  })
+
+  it('非白名单档位与错误类型回退默认值', () => {
+    const settings = normalizeAppSettings({
+      trayBatteryEnabled: 'yes',
+      trayBatteryRefreshSec: 45,
+      trayLowBatteryThreshold: 25,
+      trayLowBatteryNotify: 1
+    })
+    expect(settings.trayBatteryEnabled).toBe(true)
+    expect(settings.trayBatteryRefreshSec).toBe(30)
+    expect(settings.trayLowBatteryThreshold).toBe(20)
+    expect(settings.trayLowBatteryNotify).toBe(true)
+  })
+
+  it('刷新间隔归一化只接受四个档位', () => {
+    expect(normalizeTrayRefreshSec(15)).toBe(15)
+    expect(normalizeTrayRefreshSec(60)).toBe(60)
+    expect(normalizeTrayRefreshSec(120)).toBe(120)
+    expect(normalizeTrayRefreshSec(30)).toBe(30)
+    expect(normalizeTrayRefreshSec(45)).toBe(30)
+    expect(normalizeTrayRefreshSec('60')).toBe(30)
+    expect(normalizeTrayRefreshSec(null)).toBe(30)
+    expect(normalizeTrayRefreshSec(undefined)).toBe(30)
+  })
+
+  it('低电量阈值归一化只接受三个档位', () => {
+    expect(normalizeTrayLowBatteryThreshold(10)).toBe(10)
+    expect(normalizeTrayLowBatteryThreshold(20)).toBe(20)
+    expect(normalizeTrayLowBatteryThreshold(30)).toBe(30)
+    expect(normalizeTrayLowBatteryThreshold(25)).toBe(20)
+    expect(normalizeTrayLowBatteryThreshold('20')).toBe(20)
+    expect(normalizeTrayLowBatteryThreshold({})).toBe(20)
   })
 })
 
@@ -129,6 +200,7 @@ describe('数据库导入导出 IPC 契约', () => {
       'settings:transfer-progress'
     )
     expect(SETTINGS_CHANNELS.restartApp).toBe('settings:restart-app')
+    expect(SETTINGS_CHANNELS.open).toBe('settings:open')
   })
 
   it('normalizeImportStrategy 区分大小写', () => {

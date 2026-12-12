@@ -958,26 +958,6 @@ fn emit_state(app: &AppHandle, service: &MarketService) {
     let _ = app.emit("market:state-changed", state);
 }
 
-pub fn update_tray(app: &AppHandle, service: &MarketService) {
-    let state = service.state();
-    let shanghai = state
-        .snapshot
-        .indices
-        .iter()
-        .find(|quote| quote.symbol == "sh000001");
-    let text = match shanghai {
-        Some(quote) if !quote.missing && quote.price.is_some() => {
-            let price = quote.price.unwrap_or(0.0);
-            let percent = quote.change_percent.unwrap_or(0.0);
-            format!("上证指数 {:.2} {:+.2}%", price, percent)
-        }
-        _ => "上证指数 --".to_string(),
-    };
-    if let Some(tray) = app.tray_by_id("main") {
-        let _ = tray.set_tooltip(Some(text));
-    }
-}
-
 pub fn start_schedulers(app: AppHandle, service: Arc<MarketService>) {
     let cn_app = app.clone();
     let cn_service = service.clone();
@@ -1052,7 +1032,7 @@ pub fn start_schedulers(app: AppHandle, service: Arc<MarketService>) {
                         let _ = cn_app.emit("market:state-changed", cn_service.state());
                     }
                     emit_state(&cn_app, &cn_service);
-                    update_tray(&cn_app, &cn_service);
+                    crate::modules::tray::refresh_tooltip(&cn_app);
                 }
                 Err(_) => {
                     cn_service.fail_side(false);

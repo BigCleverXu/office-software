@@ -12,6 +12,7 @@ use crate::modules::notes::NoteStore;
 use crate::modules::settings::SettingsStore;
 use crate::modules::sites::{QuickSiteGroupStore, QuickSiteStore};
 use crate::modules::tasks::TaskService;
+use crate::modules::tray::TrayService;
 use crate::modules::update::UpdateService;
 use crate::modules::water::WaterStore;
 use crate::modules::weather::WeatherService;
@@ -42,6 +43,7 @@ pub struct AppState {
     pub site_groups: QuickSiteGroupStore,
     pub devices: Arc<DeviceService>,
     pub tasks: Arc<TaskService>,
+    pub tray: Arc<TrayService>,
     pub update: Arc<UpdateService>,
 }
 

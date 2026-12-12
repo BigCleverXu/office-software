@@ -101,6 +101,7 @@ watch(
 
 let unsubscribeNavigate: (() => void) | null = null
 let unsubscribeUpdate: (() => void) | null = null
+let unsubscribeOpenSettings: (() => void) | null = null
 
 /** 选择模块即退出设置页，并记录模块记忆 */
 const select = (id: AppModuleId): void => {
@@ -145,11 +146,16 @@ onMounted(async () => {
     // 目标模块可能已被隐藏，回退到第一个可见模块避免内容区空白
     ensureActiveVisible()
   })
+  // 托盘菜单「设置」直接打开设置页
+  unsubscribeOpenSettings = window.api.settings.onOpenRequest(() => {
+    openSettings()
+  })
 })
 
 onUnmounted(() => {
   unsubscribeNavigate?.()
   unsubscribeUpdate?.()
+  unsubscribeOpenSettings?.()
 })
 </script>
 

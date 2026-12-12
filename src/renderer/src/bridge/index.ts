@@ -268,6 +268,7 @@ const settings: SettingsApi = {
   importBackup: (request: ImportBackupRequest) =>
     call<ImportBackupResult>('settings_import_backup', { request }),
   onChanged: (callback) => subscribe('settings:changed', callback),
+  onOpenRequest: (callback) => subscribe<null>('settings:open', () => callback()),
   onTransferProgress: (callback) =>
     subscribe<DatabaseTransferProgress>('settings:transfer-progress', callback),
   restartApp: () => call('settings_restart_app')

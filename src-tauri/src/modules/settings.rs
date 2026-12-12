@@ -178,6 +178,18 @@ pub fn settings_update(
         let _ = window.set_theme(theme);
     }
     let view = view_state(&state);
+    // 托盘电量相关设置变更后立即唤醒调度器，按新配置刷新一次。
+    let tray_changed = [
+        "trayBatteryEnabled",
+        "trayBatteryRefreshSec",
+        "trayLowBatteryThreshold",
+        "trayLowBatteryNotify",
+    ]
+    .iter()
+    .any(|key| patch.get(*key).is_some());
+    if tray_changed {
+        state.tray.request_refresh();
+    }
     let _ = app.emit("settings:changed", view.clone());
     view
 }

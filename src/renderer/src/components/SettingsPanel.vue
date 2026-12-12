@@ -15,9 +15,16 @@ import type {
   DatabaseTransferProgress,
   ImportBackupResult,
   ImportConflictStrategy,
-  ImportTableReport
+  ImportTableReport,
+  TrayLowBatteryThreshold,
+  TrayRefreshIntervalSec
 } from '@shared/settings'
-import { DEFAULT_APP_SETTINGS, DEFAULT_IMPORT_STRATEGY } from '@shared/settings'
+import {
+  DEFAULT_APP_SETTINGS,
+  DEFAULT_IMPORT_STRATEGY,
+  TRAY_LOW_BATTERY_OPTIONS,
+  TRAY_REFRESH_INTERVAL_OPTIONS
+} from '@shared/settings'
 import SettingsRow from '@/components/SettingsRow.vue'
 import ConvertEngineManager from '@/components/convert/ConvertEngineManager.vue'
 import { MODULES } from '@/lib/modules'
@@ -192,6 +199,46 @@ const handleLaunchAtLogin = (value: boolean): void => {
 const handleTheme = (value: unknown): void => {
   if (value !== 'system' && value !== 'light' && value !== 'dark') return
   void save({ theme: value })
+}
+
+/** 系统托盘设置保存失败提示 */
+const trayEnabledError = computed(() =>
+  failedField.value === 'trayBatteryEnabled' ? '保存失败，请重试' : ''
+)
+const trayIntervalError = computed(() =>
+  failedField.value === 'trayBatteryRefreshSec' ? '保存失败，请重试' : ''
+)
+const trayThresholdError = computed(() =>
+  failedField.value === 'trayLowBatteryThreshold' ? '保存失败，请重试' : ''
+)
+const trayNotifyError = computed(() =>
+  failedField.value === 'trayLowBatteryNotify' ? '保存失败，请重试' : ''
+)
+
+const handleTrayBatteryEnabled = (value: boolean): void => {
+  void save({ trayBatteryEnabled: value })
+}
+
+const handleTrayRefreshInterval = (value: unknown): void => {
+  const interval = Number(value)
+  if (
+    !(TRAY_REFRESH_INTERVAL_OPTIONS as readonly number[]).includes(interval)
+  ) {
+    return
+  }
+  void save({ trayBatteryRefreshSec: interval as TrayRefreshIntervalSec })
+}
+
+const handleTrayLowBatteryThreshold = (value: unknown): void => {
+  const threshold = Number(value)
+  if (!(TRAY_LOW_BATTERY_OPTIONS as readonly number[]).includes(threshold)) {
+    return
+  }
+  void save({ trayLowBatteryThreshold: threshold as TrayLowBatteryThreshold })
+}
+
+const handleTrayLowBatteryNotify = (value: boolean): void => {
+  void save({ trayLowBatteryNotify: value })
 }
 
 const openingDir = ref(false)
@@ -421,6 +468,96 @@ const handleCheckUpdate = (): void => {
                       </SelectItem>
                     </SelectContent>
                   </Select>
+                </SettingsRow>
+              </CardContent>
+            </Card>
+
+            <Card>
+              <CardHeader>
+                <CardTitle>系统托盘</CardTitle>
+                <CardDescription>
+                  常驻托盘显示外设电量，关闭主窗口后仍然生效
+                </CardDescription>
+              </CardHeader>
+              <CardContent class="flex flex-col">
+                <SettingsRow
+                  title="显示外设电量"
+                  description="macOS 在托盘图标旁显示百分比；Windows 以图标颜色与菜单展示"
+                  :error="trayEnabledError"
+                >
+                  <Switch
+                    :model-value="current.trayBatteryEnabled"
+                    :disabled="saving"
+                    aria-label="显示外设电量"
+                    @update:model-value="handleTrayBatteryEnabled"
+                  />
+                </SettingsRow>
+
+                <SettingsRow
+                  title="刷新间隔"
+                  description="自动读取外设电量的频率"
+                  :error="trayIntervalError"
+                >
+                  <Select
+                    :model-value="String(current.trayBatteryRefreshSec)"
+                    :disabled="saving || !current.trayBatteryEnabled"
+                    @update:model-value="handleTrayRefreshInterval"
+                  >
+                    <SelectTrigger class="w-32" aria-label="刷新间隔">
+                      <SelectValue placeholder="选择间隔" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem
+                        v-for="option in TRAY_REFRESH_INTERVAL_OPTIONS"
+                        :key="option"
+                        :value="String(option)"
+                      >
+                        {{ option }} 秒
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </SettingsRow>
+
+                <SettingsRow
+                  title="低电量阈值"
+                  description="设备电量低于该值时触发提醒"
+                  :error="trayThresholdError"
+                >
+                  <Select
+                    :model-value="String(current.trayLowBatteryThreshold)"
+                    :disabled="
+                      saving ||
+                      !current.trayBatteryEnabled ||
+                      !current.trayLowBatteryNotify
+                    "
+                    @update:model-value="handleTrayLowBatteryThreshold"
+                  >
+                    <SelectTrigger class="w-32" aria-label="低电量阈值">
+                      <SelectValue placeholder="选择阈值" />
+                    </SelectTrigger>
+                    <SelectContent>
+                      <SelectItem
+                        v-for="option in TRAY_LOW_BATTERY_OPTIONS"
+                        :key="option"
+                        :value="String(option)"
+                      >
+                        {{ option }}%
+                      </SelectItem>
+                    </SelectContent>
+                  </Select>
+                </SettingsRow>
+
+                <SettingsRow
+                  title="低电量通知"
+                  description="电量跌破阈值时发送系统通知，同一次放电只提醒一次"
+                  :error="trayNotifyError"
+                >
+                  <Switch
+                    :model-value="current.trayLowBatteryNotify"
+                    :disabled="saving || !current.trayBatteryEnabled"
+                    aria-label="低电量通知"
+                    @update:model-value="handleTrayLowBatteryNotify"
+                  />
                 </SettingsRow>
               </CardContent>
             </Card>

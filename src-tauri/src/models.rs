@@ -85,12 +85,27 @@ pub fn format_hm(ms: i64) -> String {
 
 // ---------------- 设置 ----------------
 
+/// 托盘电量刷新间隔可选档位（秒）。
+pub const TRAY_REFRESH_INTERVAL_OPTIONS: [i64; 4] = [15, 30, 60, 120];
+/// 低电量通知阈值可选档位（百分比）。
+pub const TRAY_LOW_BATTERY_OPTIONS: [i64; 3] = [10, 20, 30];
+pub const DEFAULT_TRAY_REFRESH_INTERVAL_SEC: i64 = 30;
+pub const DEFAULT_TRAY_LOW_BATTERY_THRESHOLD: i64 = 20;
+
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
 pub struct AppSettings {
     pub launch_at_login: bool,
     pub theme: String,
     pub visible_modules: Vec<String>,
+    /// 是否在系统托盘显示外设电量
+    pub tray_battery_enabled: bool,
+    /// 托盘电量刷新间隔（秒），仅允许 `TRAY_REFRESH_INTERVAL_OPTIONS`
+    pub tray_battery_refresh_sec: i64,
+    /// 低电量通知阈值（百分比），仅允许 `TRAY_LOW_BATTERY_OPTIONS`
+    pub tray_low_battery_threshold: i64,
+    /// 是否发送低电量系统通知
+    pub tray_low_battery_notify: bool,
 }
 
 impl Default for AppSettings {
@@ -99,6 +114,10 @@ impl Default for AppSettings {
             launch_at_login: false,
             theme: "system".to_string(),
             visible_modules: APP_MODULE_IDS.iter().map(|id| id.to_string()).collect(),
+            tray_battery_enabled: true,
+            tray_battery_refresh_sec: DEFAULT_TRAY_REFRESH_INTERVAL_SEC,
+            tray_low_battery_threshold: DEFAULT_TRAY_LOW_BATTERY_THRESHOLD,
+            tray_low_battery_notify: true,
         }
     }
 }
@@ -127,6 +146,12 @@ pub fn normalize_visible_modules(value: &serde_json::Value) -> Vec<String> {
     }
 }
 
+fn normalize_choice(value: Option<i64>, options: &[i64], fallback: i64) -> i64 {
+    value
+        .filter(|value| options.contains(value))
+        .unwrap_or(fallback)
+}
+
 pub fn normalize_app_settings(value: &serde_json::Value) -> AppSettings {
     let Some(record) = value.as_object() else {
         return AppSettings::default();
@@ -140,6 +165,28 @@ pub fn normalize_app_settings(value: &serde_json::Value) -> AppSettings {
         Some("dark") => "dark",
         _ => "system",
     };
+    let tray_battery_enabled = record
+        .get("trayBatteryEnabled")
+        .and_then(|value| value.as_bool())
+        .unwrap_or(true);
+    let tray_battery_refresh_sec = normalize_choice(
+        record
+            .get("trayBatteryRefreshSec")
+            .and_then(|value| value.as_i64()),
+        &TRAY_REFRESH_INTERVAL_OPTIONS,
+        DEFAULT_TRAY_REFRESH_INTERVAL_SEC,
+    );
+    let tray_low_battery_threshold = normalize_choice(
+        record
+            .get("trayLowBatteryThreshold")
+            .and_then(|value| value.as_i64()),
+        &TRAY_LOW_BATTERY_OPTIONS,
+        DEFAULT_TRAY_LOW_BATTERY_THRESHOLD,
+    );
+    let tray_low_battery_notify = record
+        .get("trayLowBatteryNotify")
+        .and_then(|value| value.as_bool())
+        .unwrap_or(true);
     AppSettings {
         launch_at_login: launch,
         theme: theme.to_string(),
@@ -148,6 +195,10 @@ pub fn normalize_app_settings(value: &serde_json::Value) -> AppSettings {
                 .get("visibleModules")
                 .unwrap_or(&serde_json::Value::Null),
         ),
+        tray_battery_enabled,
+        tray_battery_refresh_sec,
+        tray_low_battery_threshold,
+        tray_low_battery_notify,
     }
 }
 
@@ -712,6 +763,46 @@ mod tests {
         assert!(normalize_us_symbol("1ABC").is_none());
         assert!(normalize_us_symbol("A B").is_none());
         assert!(normalize_us_symbol("ABCDEFGHIJK").is_none());
+    }
+
+    #[test]
+    fn tray_settings_normalize() {
+        let defaults = normalize_app_settings(&json!({}));
+        assert!(defaults.tray_battery_enabled);
+        assert_eq!(defaults.tray_battery_refresh_sec, 30);
+        assert_eq!(defaults.tray_low_battery_threshold, 20);
+        assert!(defaults.tray_low_battery_notify);
+
+        let custom = normalize_app_settings(&json!({
+            "trayBatteryEnabled": false,
+            "trayBatteryRefreshSec": 120,
+            "trayLowBatteryThreshold": 10,
+            "trayLowBatteryNotify": false
+        }));
+        assert!(!custom.tray_battery_enabled);
+        assert_eq!(custom.tray_battery_refresh_sec, 120);
+        assert_eq!(custom.tray_low_battery_threshold, 10);
+        assert!(!custom.tray_low_battery_notify);
+
+        // 非白名单数值回退默认档位。
+        let invalid = normalize_app_settings(&json!({
+            "trayBatteryRefreshSec": 45,
+            "trayLowBatteryThreshold": 25
+        }));
+        assert_eq!(invalid.tray_battery_refresh_sec, 30);
+        assert_eq!(invalid.tray_low_battery_threshold, 20);
+
+        // 类型错误按缺省处理，不影响其他字段。
+        let broken = normalize_app_settings(&json!({
+            "trayBatteryEnabled": "yes",
+            "trayBatteryRefreshSec": "60",
+            "trayLowBatteryThreshold": null,
+            "trayLowBatteryNotify": 1
+        }));
+        assert!(broken.tray_battery_enabled);
+        assert_eq!(broken.tray_battery_refresh_sec, 30);
+        assert_eq!(broken.tray_low_battery_threshold, 20);
+        assert!(broken.tray_low_battery_notify);
     }
 
     #[test]

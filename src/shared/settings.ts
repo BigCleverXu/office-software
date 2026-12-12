@@ -6,6 +6,19 @@ import { APP_MODULE_IDS, isAppModuleId, type AppModuleId } from './navigation'
 /** 主题模式：跟随系统 / 浅色 / 深色 */
 export type AppTheme = 'system' | 'light' | 'dark'
 
+/** 托盘电量刷新间隔可选档位（秒） */
+export const TRAY_REFRESH_INTERVAL_OPTIONS = [15, 30, 60, 120] as const
+export type TrayRefreshIntervalSec =
+  (typeof TRAY_REFRESH_INTERVAL_OPTIONS)[number]
+
+/** 低电量通知阈值可选档位（百分比） */
+export const TRAY_LOW_BATTERY_OPTIONS = [10, 20, 30] as const
+export type TrayLowBatteryThreshold =
+  (typeof TRAY_LOW_BATTERY_OPTIONS)[number]
+
+export const DEFAULT_TRAY_REFRESH_INTERVAL_SEC: TrayRefreshIntervalSec = 30
+export const DEFAULT_TRAY_LOW_BATTERY_THRESHOLD: TrayLowBatteryThreshold = 20
+
 /** 全局应用设置 */
 export interface AppSettings {
   /** 是否开机自启 */
@@ -14,13 +27,25 @@ export interface AppSettings {
   theme: AppTheme
   /** 侧边栏显示的模块 id，顺序不影响展示顺序 */
   visibleModules: AppModuleId[]
+  /** 是否在系统托盘显示外设电量 */
+  trayBatteryEnabled: boolean
+  /** 托盘电量刷新间隔（秒） */
+  trayBatteryRefreshSec: TrayRefreshIntervalSec
+  /** 低电量通知阈值（百分比） */
+  trayLowBatteryThreshold: TrayLowBatteryThreshold
+  /** 是否发送低电量系统通知 */
+  trayLowBatteryNotify: boolean
 }
 
 /** 默认设置（也是非法数据的兜底值） */
 export const DEFAULT_APP_SETTINGS: AppSettings = {
   launchAtLogin: false,
   theme: 'system',
-  visibleModules: [...APP_MODULE_IDS]
+  visibleModules: [...APP_MODULE_IDS],
+  trayBatteryEnabled: true,
+  trayBatteryRefreshSec: DEFAULT_TRAY_REFRESH_INTERVAL_SEC,
+  trayLowBatteryThreshold: DEFAULT_TRAY_LOW_BATTERY_THRESHOLD,
+  trayLowBatteryNotify: true
 }
 
 /** 合法主题集合 */
@@ -53,9 +78,32 @@ export function normalizeVisibleModules(raw: unknown): AppModuleId[] {
 }
 
 /**
+ * 归一化托盘刷新间隔：只接受白名单档位，其余（含缺失、类型错误）回退默认 30 秒。
+ */
+export function normalizeTrayRefreshSec(value: unknown): TrayRefreshIntervalSec {
+  return typeof value === 'number' &&
+    (TRAY_REFRESH_INTERVAL_OPTIONS as readonly number[]).includes(value)
+    ? (value as TrayRefreshIntervalSec)
+    : DEFAULT_TRAY_REFRESH_INTERVAL_SEC
+}
+
+/**
+ * 归一化低电量阈值：只接受白名单档位，其余（含缺失、类型错误）回退默认 20%。
+ */
+export function normalizeTrayLowBatteryThreshold(
+  value: unknown
+): TrayLowBatteryThreshold {
+  return typeof value === 'number' &&
+    (TRAY_LOW_BATTERY_OPTIONS as readonly number[]).includes(value)
+    ? (value as TrayLowBatteryThreshold)
+    : DEFAULT_TRAY_LOW_BATTERY_THRESHOLD
+}
+
+/**
  * 逐字段校验设置：只接受普通对象，布尔字段非 boolean 回退默认，
  * theme 仅接受三个枚举值否则回退 'system'，visibleModules 逐项校验并回退全部模块，
- * 未知字段忽略。任何异常都返回默认设置（数组为新副本），不向调用方抛出。
+ * 托盘字段按白名单档位校验并回退默认值，未知字段忽略。
+ * 任何异常都返回默认设置（数组为新副本），不向调用方抛出。
  */
 export function normalizeAppSettings(raw: unknown): AppSettings {
   try {
@@ -71,7 +119,21 @@ export function normalizeAppSettings(raw: unknown): AppSettings {
       theme: isAppTheme(record.theme)
         ? record.theme
         : DEFAULT_APP_SETTINGS.theme,
-      visibleModules: normalizeVisibleModules(record.visibleModules)
+      visibleModules: normalizeVisibleModules(record.visibleModules),
+      trayBatteryEnabled:
+        typeof record.trayBatteryEnabled === 'boolean'
+          ? record.trayBatteryEnabled
+          : DEFAULT_APP_SETTINGS.trayBatteryEnabled,
+      trayBatteryRefreshSec: normalizeTrayRefreshSec(
+        record.trayBatteryRefreshSec
+      ),
+      trayLowBatteryThreshold: normalizeTrayLowBatteryThreshold(
+        record.trayLowBatteryThreshold
+      ),
+      trayLowBatteryNotify:
+        typeof record.trayLowBatteryNotify === 'boolean'
+          ? record.trayLowBatteryNotify
+          : DEFAULT_APP_SETTINGS.trayLowBatteryNotify
     }
   } catch {
     return { ...DEFAULT_APP_SETTINGS, visibleModules: [...APP_MODULE_IDS] }
@@ -83,6 +145,7 @@ export const SETTINGS_CHANNELS = {
   get: 'settings:get',
   update: 'settings:update',
   changed: 'settings:changed',
+  open: 'settings:open',
   openDataDir: 'settings:open-data-dir',
   exportBackup: 'settings:export-backup',
   importBackup: 'settings:import-backup',
@@ -185,6 +248,8 @@ export interface SettingsApi {
   exportBackup(): Promise<ExportBackupResult>
   importBackup(request: ImportBackupRequest): Promise<ImportBackupResult>
   onChanged(callback: (state: SettingsViewState) => void): () => void
+  /** 托盘菜单请求打开设置页 */
+  onOpenRequest(callback: () => void): () => void
   onTransferProgress(
     callback: (progress: DatabaseTransferProgress) => void
   ): () => void
