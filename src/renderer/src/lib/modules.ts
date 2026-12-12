@@ -18,20 +18,7 @@ import {
   StickyNote
 } from 'lucide-vue-next'
 import type { AppModuleId } from '@shared/navigation'
-import AlarmPanel from '@/components/AlarmPanel.vue'
-import CalendarPanel from '@/components/CalendarPanel.vue'
-import ConvertPanel from '@/components/ConvertPanel.vue'
-import DevicesPanel from '@/components/DevicesPanel.vue'
-import FileSearchPanel from '@/components/FileSearchPanel.vue'
-import GamesPanel from '@/components/GamesPanel.vue'
-import GoldPanel from '@/components/GoldPanel.vue'
-import MarketPanel from '@/components/MarketPanel.vue'
-import NewsPanel from '@/components/NewsPanel.vue'
-import NotesPanel from '@/components/NotesPanel.vue'
-import QuickSitePanel from '@/components/QuickSitePanel.vue'
-import TasksPanel from '@/components/TasksPanel.vue'
-import WaterPanel from '@/components/WaterPanel.vue'
-import WeatherPanel from '@/components/WeatherPanel.vue'
+import { lazy } from '@/lib/lazy'
 
 /** 模块元信息：侧边栏与顶栏均据此渲染 */
 export interface ModuleMeta {
@@ -54,98 +41,98 @@ export const MODULES: ModuleMeta[] = [
     label: '提醒',
     description: '设定时间与重复规则，到点弹出系统通知',
     icon: AlarmClock,
-    component: AlarmPanel
+    component: lazy(() => import('@/components/AlarmPanel.vue'))
   },
   {
     id: 'calendar',
     label: '日历',
     description: '查看月历与节假日安排，管理倒计日',
     icon: CalendarDays,
-    component: CalendarPanel
+    component: lazy(() => import('@/components/CalendarPanel.vue'))
   },
   {
     id: 'water',
     label: '喝水',
     description: '长按水杯记录饮水，查看今日杯数与总量',
     icon: GlassWater,
-    component: WaterPanel
+    component: lazy(() => import('@/components/WaterPanel.vue'))
   },
   {
     id: 'market',
     label: '行情',
     description: '大盘指数与自选股行情，交易时段自动刷新',
     icon: LineChart,
-    component: MarketPanel
+    component: lazy(() => import('@/components/MarketPanel.vue'))
   },
   {
     id: 'gold',
     label: '积存金',
     description: '参考上金所 Au99.99 与伦敦金，记录持仓盈亏',
     icon: Coins,
-    component: GoldPanel
+    component: lazy(() => import('@/components/GoldPanel.vue'))
   },
   {
     id: 'weather',
     label: '天气',
     description: '实时天气与一周预报，常用城市快速切换',
     icon: CloudSun,
-    component: WeatherPanel
+    component: lazy(() => import('@/components/WeatherPanel.vue'))
   },
   {
     id: 'news',
     label: '热点',
     description: '实时热点新闻，按平台聚合展示',
     icon: Newspaper,
-    component: NewsPanel
+    component: lazy(() => import('@/components/NewsPanel.vue'))
   },
   {
     id: 'notes',
     label: '便签',
     description: '随手记录、置顶与检索本地便签',
     icon: StickyNote,
-    component: NotesPanel
+    component: lazy(() => import('@/components/NotesPanel.vue'))
   },
   {
     id: 'files',
     label: '文件',
     description: '本地文件极速搜索，按类型筛选与预览',
     icon: FolderSearch,
-    component: FileSearchPanel
+    component: lazy(() => import('@/components/FileSearchPanel.vue'))
   },
   {
     id: 'convert',
     label: '转换',
     description: '图片、音视频与文档格式转换，本地离线完成',
     icon: FileCog,
-    component: ConvertPanel
+    component: lazy(() => import('@/components/ConvertPanel.vue'))
   },
   {
     id: 'devices',
     label: '设备',
     description: '查看已连接设备的电量状态',
     icon: MonitorSmartphone,
-    component: DevicesPanel
+    component: lazy(() => import('@/components/DevicesPanel.vue'))
   },
   {
     id: 'tasks',
     label: '任务',
     description: '查看进程、性能与系统资源占用',
     icon: Activity,
-    component: TasksPanel
+    component: lazy(() => import('@/components/TasksPanel.vue'))
   },
   {
     id: 'sites',
     label: '网站',
     description: '常用网站一键直达，可指定浏览器与角色',
     icon: Globe,
-    component: QuickSitePanel
+    component: lazy(() => import('@/components/QuickSitePanel.vue'))
   },
   {
     id: 'games',
     label: '游戏',
     description: '单机小游戏，休息时放松一下',
     icon: Gamepad2,
-    component: GamesPanel
+    component: lazy(() => import('@/components/GamesPanel.vue'))
   }
 ]
 

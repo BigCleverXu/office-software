@@ -1,10 +1,9 @@
 // 单机游戏注册表：列表页据此渲染游戏卡片
 
 import type { Component } from 'vue'
-import DinoGame from '@/games/dino/DinoGame.vue'
 import { dinoThumbnail } from '@/games/dino/thumbnail'
-import FlappyGame from '@/games/flappy/FlappyGame.vue'
 import { flappyThumbnail } from '@/games/flappy/thumbnail'
+import { lazy } from '@/lib/lazy'
 
 /** 单机游戏元信息 */
 export interface GameMeta {
@@ -33,7 +32,7 @@ export const GAMES: readonly GameMeta[] = [
     tags: ['跑酷', '像素风', '单机'],
     accent: 'text-primary',
     thumbnail: dinoThumbnail,
-    component: DinoGame
+    component: lazy(() => import('@/games/dino/DinoGame.vue'))
   },
   {
     id: 'flappy-bird',
@@ -42,7 +41,7 @@ export const GAMES: readonly GameMeta[] = [
     tags: ['休闲', '像素风', '单机'],
     accent: 'text-weather-sun',
     thumbnail: flappyThumbnail,
-    component: FlappyGame
+    component: lazy(() => import('@/games/flappy/FlappyGame.vue'))
   }
 ]
 

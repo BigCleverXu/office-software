@@ -12,6 +12,8 @@
     "dev": "vite",
     "clean": "node -e \"const{rmSync}=require('node:fs');for(const p of ['dist','src-tauri/target/release/bundle'])rmSync(p,{recursive:true,force:true})\" && cargo clean --release -p reminder-app --manifest-path src-tauri/Cargo.toml",
     "build": "vue-tsc --noEmit -p tsconfig.web.json && vite build",
+    "build:app": "vite build",
+    "check:bundle": "node scripts/report-bundle.mjs",
     "typecheck": "vue-tsc --noEmit -p tsconfig.web.json",
     "test": "vitest run",
     "check:contrast": "node scripts/check-contrast.mjs",

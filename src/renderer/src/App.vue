@@ -8,14 +8,19 @@ import { DEFAULT_APP_SETTINGS } from '@shared/settings'
 import type { AppTheme } from '@shared/settings'
 import AppSidebar from '@/components/AppSidebar.vue'
 import ConfirmDialog from '@/components/ConfirmDialog.vue'
-import SettingsPanel from '@/components/SettingsPanel.vue'
-import UpdateCheckDialog from '@/components/UpdateCheckDialog.vue'
 import WindowControls from '@/components/WindowControls.vue'
 import { TooltipProvider } from '@/components/ui/tooltip'
 import { applyTheme, useSettings } from '@/composables/useSettings'
 import { useUpdateCheck } from '@/composables/useUpdateCheck'
 import { useUpdateDownload } from '@/composables/useUpdateDownload'
+import { lazy } from '@/lib/lazy'
 import { MODULES } from '@/lib/modules'
+
+/** 设置页与更新弹窗按需加载，避免首屏加载全部面板与弹窗代码 */
+const SettingsPanel = lazy(() => import('@/components/SettingsPanel.vue'))
+const UpdateCheckDialog = lazy(
+  () => import('@/components/UpdateCheckDialog.vue')
+)
 
 const active = ref<AppModuleId>(DEFAULT_MODULE)
 const collapsed = useLocalStorage('reminder:sidebar-collapsed', false)
@@ -186,15 +191,16 @@ onUnmounted(() => {
 
         <div class="app-canvas min-w-0 flex-1 overflow-hidden">
           <SettingsPanel v-if="showSettings" class="animate-fade-in" />
-          <template v-for="module in visibleModules" :key="module.id">
-            <Transition name="page">
+          <!-- 模块区与设置页互斥；KeepAlive 保留各模块状态，切回时无需重建 -->
+          <Transition v-else name="page" mode="out-in">
+            <KeepAlive>
               <component
-                :is="module.component"
-                v-show="!showSettings && active === module.id"
+                :is="currentModule.component"
+                :key="currentModule.id"
                 class="h-full"
               />
-            </Transition>
-          </template>
+            </KeepAlive>
+          </Transition>
         </div>
       </div>
     </div>

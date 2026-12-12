@@ -104,6 +104,16 @@ pnpm tauri build
 
 产物位于 `src-tauri/target/release/bundle/`（macOS 为 `.app` / `.dmg`，Windows 为 `.msi` / `.exe`，Linux 为 `.deb` / `.AppImage`）。
 
+### 前端构建与体积校验
+
+```bash
+pnpm build        # 类型检查 + 构建
+pnpm build:app    # 仅构建（CI 中已单独跑过 typecheck 时使用）
+pnpm check:bundle # 输出各 chunk 原始 / gzip 体积与首屏合计，并按预算校验
+```
+
+渲染层按模块懒加载（`src/renderer/src/lib/lazy.ts`），首屏只加载外壳与当前模块；`check:bundle` 会校验首屏体积、单 chunk 上限与产物体积总量，超限以非零码退出。优化过程与数据见 [前端打包优化报告](docs/build-optimization-report.md)。
+
 ## 数据位置
 
 - 优先复用 Electron 旧数据库：

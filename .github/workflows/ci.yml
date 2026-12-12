@@ -57,7 +57,10 @@ jobs:
         run: pnpm run test
 
       - name: 构建前端资源
-        run: pnpm run build
+        run: pnpm run build:app
+
+      - name: 前端产物体积校验
+        run: pnpm run check:bundle
 
       - name: Rust 代码格式检查
         working-directory: src-tauri
