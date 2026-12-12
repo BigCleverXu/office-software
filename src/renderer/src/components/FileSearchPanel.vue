@@ -159,7 +159,9 @@ const scanPercent = computed<number>(() => {
 })
 
 const scanTotalLabel = computed<string>(() =>
-  (scanningProgress.value.total || state.value.scanTotal).toLocaleString('zh-CN')
+  (scanningProgress.value.total || state.value.scanTotal).toLocaleString(
+    'zh-CN'
+  )
 )
 
 const scanPhaseLabel = computed<string>(() => {
@@ -273,28 +275,31 @@ onMounted(() => {
       </div>
 
       <div class="flex flex-col gap-1">
-        <p class="text-muted-foreground text-sm">
+        <p class="text-muted-foreground text-caption">
           共索引
-          <span class="text-foreground font-medium">{{ indexedLabel }}</span>
+          <span class="num text-foreground font-medium">{{
+            indexedLabel
+          }}</span>
           个文件与文件夹 · {{ engineLabel }} ·
-          {{ state.roots.length }} 个本地磁盘 · 更新于 {{ lastScanLabel }}
+          <span class="num">{{ state.roots.length }}</span> 个本地磁盘 · 更新于
+          <span class="num">{{ lastScanLabel }}</span>
         </p>
 
         <p
           v-if="statusNotice"
-          class="text-destructive bg-destructive/5 rounded-md px-3 py-1.5 text-xs"
+          class="bg-destructive/10 text-destructive border-destructive/25 text-caption rounded-md border px-3 py-1.5"
         >
           {{ statusNotice }}
         </p>
 
         <p
           v-if="indexWarning"
-          class="rounded-md border border-amber-500/30 bg-amber-500/5 px-3 py-1.5 text-xs text-amber-700 dark:text-amber-300"
+          class="bg-warning/10 text-warning border-warning/25 text-caption rounded-md border px-3 py-1.5"
         >
           {{ indexWarning }}
         </p>
 
-        <p v-if="loading" class="text-muted-foreground text-xs">搜索中…</p>
+        <p v-if="loading" class="text-muted-foreground text-caption">搜索中…</p>
 
         <div v-if="state.scanning" class="flex flex-col gap-1.5">
           <Progress
@@ -304,8 +309,10 @@ onMounted(() => {
               'animate-pulse': scanPercent === 0
             }"
           />
-          <div class="text-muted-foreground flex items-center gap-2 text-xs">
-            <span class="shrink-0">{{ scanSummary }}</span>
+          <div
+            class="text-muted-foreground text-caption flex items-center gap-2"
+          >
+            <span class="num shrink-0">{{ scanSummary }}</span>
             <span class="min-w-0 flex-1 truncate" :title="currentScanDir">
               {{ currentScanDir }}
             </span>
@@ -314,7 +321,7 @@ onMounted(() => {
 
         <p
           v-if="hint"
-          class="text-primary bg-primary/10 rounded-md px-3 py-1.5 text-xs"
+          class="bg-primary/10 text-primary border-primary/25 text-caption rounded-md border px-3 py-1.5"
         >
           {{ hint }}
         </p>
@@ -325,17 +332,17 @@ onMounted(() => {
           v-for="tab in kindTabs"
           :key="tab.value"
           type="button"
-          class="rounded-full border px-3 py-1 text-xs transition-colors"
+          class="text-caption rounded-full border px-3 py-1 transition-colors"
           :class="
             activeKind === tab.value
-              ? 'bg-primary text-primary-foreground border-transparent'
-              : 'border-border text-muted-foreground hover:bg-muted'
+              ? 'bg-primary/10 text-primary border-primary/30'
+              : 'bg-card border-border text-muted-foreground hover:bg-muted'
           "
           :aria-pressed="activeKind === tab.value"
           @click="activeKind = tab.value"
         >
           {{ tab.label }}
-          <span class="ml-0.5 opacity-70">{{ tab.count }}</span>
+          <span class="num ml-0.5 opacity-70">{{ tab.count }}</span>
         </button>
       </div>
     </div>
@@ -356,10 +363,8 @@ onMounted(() => {
         <template v-if="state.roots.length === 0">
           <span class="empty-state-icon"><HardDrive class="size-6" /></span>
           <div class="flex flex-col gap-1">
-            <p class="text-foreground text-sm font-semibold">
-              未检测到可索引的本地磁盘
-            </p>
-            <p class="text-sm">请确认磁盘已挂载，稍后会自动重试</p>
+            <p class="text-foreground text-heading">未检测到可索引的本地磁盘</p>
+            <p class="text-caption">请确认磁盘已挂载，稍后会自动重试</p>
           </div>
         </template>
 
@@ -368,10 +373,10 @@ onMounted(() => {
             <RefreshCw class="size-6 animate-spin motion-reduce:animate-none" />
           </span>
           <div class="flex flex-col gap-1">
-            <p class="text-foreground text-sm font-semibold">
+            <p class="text-foreground text-heading">
               {{ scanPhaseLabel }}
             </p>
-            <p class="text-sm">
+            <p class="text-caption">
               {{ scanSummary }}，扫描过程中也可以直接搜索
             </p>
           </div>
@@ -380,20 +385,18 @@ onMounted(() => {
         <template v-else-if="hasKeyword">
           <span class="empty-state-icon"><SearchX class="size-6" /></span>
           <div class="flex flex-col gap-1">
-            <p class="text-foreground text-sm font-semibold">
-              没有匹配的文件或文件夹
-            </p>
-            <p class="text-sm">换个关键词试试</p>
+            <p class="text-foreground text-heading">没有匹配的文件或文件夹</p>
+            <p class="text-caption">换个关键词试试</p>
           </div>
         </template>
 
         <template v-else>
           <span class="empty-state-icon"><FolderSearch class="size-6" /></span>
           <div class="flex flex-col gap-1">
-            <p class="text-foreground text-sm font-semibold">
+            <p class="text-foreground text-heading">
               输入文件名或文件夹名开始搜索
             </p>
-            <p class="text-sm">
+            <p class="text-caption">
               支持按类型筛选，空格或 Enter 预览，Ctrl/Cmd+Enter 打开
             </p>
           </div>

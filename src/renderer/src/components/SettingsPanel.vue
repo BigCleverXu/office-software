@@ -19,6 +19,7 @@ import type {
 } from '@shared/settings'
 import { DEFAULT_APP_SETTINGS, DEFAULT_IMPORT_STRATEGY } from '@shared/settings'
 import SettingsRow from '@/components/SettingsRow.vue'
+import ConvertEngineManager from '@/components/convert/ConvertEngineManager.vue'
 import { MODULES } from '@/lib/modules'
 import { Button } from '@/components/ui/button'
 import { Progress } from '@/components/ui/progress'
@@ -38,6 +39,7 @@ import {
 } from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import { confirm } from '@/composables/useConfirm'
+import { useEngineManager } from '@/composables/useEngineManager'
 import { useSettings } from '@/composables/useSettings'
 import { useUpdateCheck } from '@/composables/useUpdateCheck'
 
@@ -60,7 +62,7 @@ const {
 const { checking, check } = useUpdateCheck()
 
 /** 设置分类标识 */
-type SettingsTab = 'general' | 'modules' | 'data' | 'about'
+type SettingsTab = 'general' | 'modules' | 'engines' | 'data' | 'about'
 
 interface SettingsTabItem {
   id: SettingsTab
@@ -70,6 +72,7 @@ interface SettingsTabItem {
 const SETTINGS_TABS: SettingsTabItem[] = [
   { id: 'general', label: '通用' },
   { id: 'modules', label: '模块' },
+  { id: 'engines', label: '转换引擎' },
   { id: 'data', label: '数据' },
   { id: 'about', label: '关于' }
 ]
@@ -79,9 +82,12 @@ const activeTab = ref<SettingsTab>('general')
 const tablistRef = ref<HTMLElement | null>(null)
 const contentRef = ref<HTMLElement | null>(null)
 
-/** 切换分类后内容回到顶部 */
-watch(activeTab, () => {
+/** 切换分类后内容回到顶部；进入「转换引擎」时重新拉取目录 */
+watch(activeTab, (tab) => {
   contentRef.value?.scrollTo({ top: 0, behavior: 'auto' })
+  if (tab === 'engines') {
+    void useEngineManager().reload()
+  }
 })
 
 const selectTab = (id: SettingsTab): void => {
@@ -329,7 +335,7 @@ const handleCheckUpdate = (): void => {
           ref="tablistRef"
           role="tablist"
           aria-label="设置分类"
-          class="bg-muted ring-foreground/5 mx-auto flex w-fit max-w-full flex-wrap items-center gap-1 rounded-lg p-1 ring-1"
+          class="bg-muted mx-auto flex w-fit max-w-full flex-wrap items-center gap-1 rounded-lg p-1"
         >
           <Button
             v-for="tab in SETTINGS_TABS"
@@ -337,12 +343,16 @@ const handleCheckUpdate = (): void => {
             :key="tab.id"
             role="tab"
             size="sm"
-            class="transition-all duration-200"
-            :variant="activeTab === tab.id ? 'secondary' : 'ghost'"
+            variant="ghost"
+            class="rounded-md transition-all duration-200"
             :aria-selected="activeTab === tab.id"
             :aria-controls="`settings-panel-${tab.id}`"
             :tabindex="activeTab === tab.id ? 0 : -1"
-            :class="activeTab === tab.id ? 'shadow-soft' : ''"
+            :class="
+              activeTab === tab.id
+                ? 'bg-card text-foreground shadow-soft'
+                : 'text-muted-foreground hover:text-foreground'
+            "
             @click="selectTab(tab.id)"
             @keydown="handleTabKeydown"
           >
@@ -361,7 +371,7 @@ const handleCheckUpdate = (): void => {
             aria-labelledby="settings-tab-general"
             class="stagger-list flex flex-col gap-5"
           >
-            <Card class="shadow-soft">
+            <Card>
               <CardHeader>
                 <CardTitle>通用</CardTitle>
                 <CardDescription>应用启动与系统行为</CardDescription>
@@ -382,7 +392,7 @@ const handleCheckUpdate = (): void => {
               </CardContent>
             </Card>
 
-            <Card class="shadow-soft">
+            <Card>
               <CardHeader>
                 <CardTitle>外观</CardTitle>
                 <CardDescription>界面配色，切换后立即生效</CardDescription>
@@ -423,7 +433,7 @@ const handleCheckUpdate = (): void => {
             aria-labelledby="settings-tab-modules"
             class="stagger-list flex flex-col gap-5"
           >
-            <Card class="shadow-soft">
+            <Card>
               <CardHeader>
                 <CardTitle>模块</CardTitle>
                 <CardDescription>
@@ -432,7 +442,7 @@ const handleCheckUpdate = (): void => {
               </CardHeader>
               <CardContent class="flex flex-col gap-3">
                 <div class="flex items-center justify-between gap-3">
-                  <p class="text-muted-foreground text-xs">
+                  <p class="text-muted-foreground text-caption num">
                     已显示 {{ visibleCount }} / {{ MODULES.length }} 个模块
                   </p>
                   <Button
@@ -450,7 +460,7 @@ const handleCheckUpdate = (): void => {
                   <div
                     v-for="module in MODULES"
                     :key="module.id"
-                    class="border-border/60 flex items-center gap-3 rounded-lg border px-3 py-2"
+                    class="border-border flex items-center gap-3 rounded-lg border px-3 py-2"
                   >
                     <div
                       class="bg-muted text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-lg"
@@ -465,7 +475,7 @@ const handleCheckUpdate = (): void => {
                       <p class="truncate text-sm font-medium">
                         {{ module.label }}
                       </p>
-                      <p class="text-muted-foreground truncate text-xs">
+                      <p class="text-muted-foreground text-caption truncate">
                         {{ module.description }}
                       </p>
                     </div>
@@ -482,16 +492,26 @@ const handleCheckUpdate = (): void => {
 
                 <p
                   v-if="visibleCount === 1"
-                  class="text-muted-foreground text-xs"
+                  class="text-muted-foreground text-caption"
                   role="status"
                 >
                   至少保留一个模块
                 </p>
-                <p v-if="moduleError" class="text-destructive text-xs">
+                <p v-if="moduleError" class="text-destructive text-caption">
                   {{ moduleError }}
                 </p>
               </CardContent>
             </Card>
+          </section>
+
+          <section
+            v-show="activeTab === 'engines'"
+            id="settings-panel-engines"
+            role="tabpanel"
+            aria-labelledby="settings-tab-engines"
+            class="stagger-list flex flex-col gap-5"
+          >
+            <ConvertEngineManager />
           </section>
 
           <section
@@ -501,7 +521,7 @@ const handleCheckUpdate = (): void => {
             aria-labelledby="settings-tab-data"
             class="stagger-list flex flex-col gap-5"
           >
-            <Card class="shadow-soft">
+            <Card>
               <CardHeader>
                 <CardTitle>数据</CardTitle>
                 <CardDescription>本地数据位置与备份</CardDescription>
@@ -510,7 +530,7 @@ const handleCheckUpdate = (): void => {
                 <div class="flex flex-col gap-1 py-3">
                   <p class="text-sm font-medium">数据目录</p>
                   <p
-                    class="text-muted-foreground select-text font-mono text-xs break-all"
+                    class="text-muted-foreground select-text font-mono text-caption break-all"
                   >
                     {{ dataDir }}
                   </p>
@@ -556,7 +576,7 @@ const handleCheckUpdate = (): void => {
                   role="status"
                 >
                   <Progress :model-value="transferProgress.percent" />
-                  <p class="text-muted-foreground text-xs">
+                  <p class="text-muted-foreground text-caption num">
                     {{ transferProgress.message }}（{{
                       transferProgress.percent
                     }}%）
@@ -565,7 +585,7 @@ const handleCheckUpdate = (): void => {
 
                 <p
                   v-if="exportPath"
-                  class="text-muted-foreground select-text pt-3 font-mono text-xs break-all"
+                  class="text-muted-foreground select-text pt-3 font-mono text-caption break-all"
                 >
                   已保存到 {{ exportPath }}
                 </p>
@@ -614,22 +634,22 @@ const handleCheckUpdate = (): void => {
                     !importResult.canceled &&
                     !importResult.error
                   "
-                  class="border-border/60 mt-3 flex flex-col gap-2 rounded-lg border px-3 py-3"
+                  class="border-border mt-3 flex flex-col gap-2 rounded-lg border px-3 py-3"
                 >
-                  <p class="text-sm font-medium">导入完成</p>
-                  <p class="text-muted-foreground text-xs">
+                  <p class="text-heading">导入完成</p>
+                  <p class="text-muted-foreground text-caption num">
                     共导入 {{ importResult.imported }} 条，跳过
                     {{ importResult.skipped }} 条冲突
                   </p>
                   <p
                     v-if="importResult.backupPath"
-                    class="text-muted-foreground select-text font-mono text-xs break-all"
+                    class="text-muted-foreground select-text font-mono text-caption break-all"
                   >
                     导入前已自动备份到 {{ importResult.backupPath }}
                   </p>
                   <p
                     v-if="importResult.ignoredTables.length"
-                    class="text-muted-foreground text-xs break-all"
+                    class="text-muted-foreground text-caption break-all"
                   >
                     已跳过可重建索引表：{{
                       importResult.ignoredTables.join('、')
@@ -637,7 +657,7 @@ const handleCheckUpdate = (): void => {
                   </p>
                   <details v-if="importTableRows.length">
                     <summary
-                      class="text-muted-foreground cursor-pointer text-xs"
+                      class="text-muted-foreground cursor-pointer text-caption"
                     >
                       表级明细
                     </summary>
@@ -645,7 +665,7 @@ const handleCheckUpdate = (): void => {
                       <p
                         v-for="row in importTableRows"
                         :key="row.table"
-                        class="text-muted-foreground text-xs break-all"
+                        class="text-muted-foreground text-caption num break-all"
                       >
                         {{ row.table }}：导入 {{ row.imported }}，跳过
                         {{ row.skipped }}
@@ -656,7 +676,9 @@ const handleCheckUpdate = (): void => {
                     v-if="importResult.needsRestart"
                     class="flex flex-wrap items-center justify-between gap-2 pt-1"
                   >
-                    <p class="text-muted-foreground text-xs">重启应用后生效</p>
+                    <p class="text-muted-foreground text-caption">
+                      重启应用后生效
+                    </p>
                     <Button
                       variant="outline"
                       size="sm"
@@ -678,7 +700,7 @@ const handleCheckUpdate = (): void => {
             aria-labelledby="settings-tab-about"
             class="stagger-list flex flex-col gap-5"
           >
-            <Card class="shadow-soft">
+            <Card>
               <CardHeader>
                 <CardTitle>关于</CardTitle>
                 <CardDescription>版本信息与更新检查</CardDescription>
@@ -688,7 +710,7 @@ const handleCheckUpdate = (): void => {
                   title="应用版本"
                   description="当前安装的应用版本号"
                 >
-                  <span class="font-mono text-sm">v{{ appVersion }}</span>
+                  <span class="num font-mono text-sm">v{{ appVersion }}</span>
                 </SettingsRow>
 
                 <SettingsRow
@@ -721,7 +743,7 @@ const handleCheckUpdate = (): void => {
         v-if="loading"
         class="text-muted-foreground size-6 animate-spin"
       />
-      <p class="text-muted-foreground text-sm">{{ loadingText }}</p>
+      <p class="text-muted-foreground text-body">{{ loadingText }}</p>
     </div>
   </div>
 </template>

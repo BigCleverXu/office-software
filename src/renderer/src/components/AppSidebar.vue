@@ -43,11 +43,7 @@ const navItems = computed<NavItem[]>(() =>
     itemClass:
       module.id === props.active
         ? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium shadow-soft'
-        : [
-            'text-sidebar-foreground/70',
-            'hover:bg-sidebar-accent/60',
-            'hover:text-sidebar-accent-foreground'
-          ].join(' ')
+        : 'text-muted-foreground hover:bg-sidebar-accent/70 hover:text-sidebar-foreground'
   }))
 )
 
@@ -55,11 +51,7 @@ const navItems = computed<NavItem[]>(() =>
 const settingsItemClass = computed(() =>
   props.settingsActive
     ? 'bg-sidebar-accent text-sidebar-accent-foreground font-medium shadow-soft'
-    : [
-        'text-sidebar-foreground/70',
-        'hover:bg-sidebar-accent/60',
-        'hover:text-sidebar-accent-foreground'
-      ].join(' ')
+    : 'text-muted-foreground hover:bg-sidebar-accent/70 hover:text-sidebar-foreground'
 )
 
 /** 导航滚动容器与自定义滑块 */
@@ -133,12 +125,9 @@ onUnmounted(() => {
 })
 
 // 模块列表变化或折叠状态切换后重新计算滑块
-watch(
-  [() => props.modules, () => props.collapsed],
-  () => {
-    void nextTick(scheduleMeasure)
-  }
-)
+watch([() => props.modules, () => props.collapsed], () => {
+  void nextTick(scheduleMeasure)
+})
 </script>
 
 <template>
@@ -151,14 +140,11 @@ watch(
       class="flex h-14 shrink-0 items-center gap-3 border-b border-sidebar-border px-3"
     >
       <div
-        class="from-foreground to-foreground/75 text-background ring-foreground/10 shadow-soft flex size-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br ring-1"
+        class="from-primary to-primary/75 text-primary-foreground ring-primary/25 shadow-soft flex size-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br ring-1"
       >
         <Bell class="size-4" />
       </div>
-      <span
-        v-if="!collapsed"
-        class="animate-fade-in truncate text-sm font-semibold"
-      >
+      <span v-if="!collapsed" class="animate-fade-in text-heading truncate">
         定时提醒
       </span>
     </div>
@@ -166,7 +152,7 @@ watch(
     <div class="group/nav relative flex min-h-0 flex-1 flex-col">
       <nav
         ref="navRef"
-        class="sidebar-nav flex min-h-0 flex-1 flex-col gap-1 overflow-y-auto overscroll-contain p-2"
+        class="sidebar-nav flex min-h-0 flex-1 flex-col gap-0.5 overflow-y-auto overscroll-contain p-2"
       >
         <template v-for="item in navItems" :key="item.id">
           <Tooltip v-if="collapsed">
@@ -175,15 +161,15 @@ watch(
                 type="button"
                 :aria-label="item.label"
                 :title="item.label"
-                class="relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-all duration-200"
+                class="relative flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-all duration-[160ms]"
                 :class="item.itemClass"
                 @click="emit('select', item.id)"
               >
-                <span
-                  v-if="item.active"
-                  class="bg-sidebar-primary absolute top-1/2 left-0 h-4 w-0.5 -translate-y-1/2 rounded-full"
+                <component
+                  :is="item.icon"
+                  class="size-4 shrink-0"
+                  :class="item.active ? 'text-primary' : ''"
                 />
-                <component :is="item.icon" class="size-4 shrink-0" />
               </button>
             </TooltipTrigger>
             <TooltipContent side="right">{{ item.label }}</TooltipContent>
@@ -192,15 +178,15 @@ watch(
           <button
             v-else
             type="button"
-            class="relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-all duration-200"
+            class="relative flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-all duration-[160ms]"
             :class="item.itemClass"
             @click="emit('select', item.id)"
           >
-            <span
-              v-if="item.active"
-              class="bg-sidebar-primary absolute top-1/2 left-0 h-4 w-0.5 -translate-y-1/2 rounded-full"
+            <component
+              :is="item.icon"
+              class="size-4 shrink-0"
+              :class="item.active ? 'text-primary' : ''"
             />
-            <component :is="item.icon" class="size-4 shrink-0" />
             <span class="truncate">{{ item.label }}</span>
           </button>
         </template>
@@ -215,22 +201,23 @@ watch(
       />
     </div>
 
-    <div class="border-sidebar-border flex shrink-0 flex-col gap-1 border-t p-2">
+    <div
+      class="border-sidebar-border flex shrink-0 flex-col gap-0.5 border-t p-2"
+    >
       <Tooltip v-if="collapsed">
         <TooltipTrigger as-child>
           <button
             type="button"
             aria-label="设置"
             title="设置"
-            class="relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-all duration-200"
+            class="relative flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-all duration-[160ms]"
             :class="settingsItemClass"
             @click="emit('settings')"
           >
-            <span
-              v-if="settingsActive"
-              class="bg-sidebar-primary absolute top-1/2 left-0 h-4 w-0.5 -translate-y-1/2 rounded-full"
+            <Settings
+              class="size-4 shrink-0"
+              :class="settingsActive ? 'text-primary' : ''"
             />
-            <Settings class="size-4 shrink-0" />
           </button>
         </TooltipTrigger>
         <TooltipContent side="right">设置</TooltipContent>
@@ -239,15 +226,14 @@ watch(
       <button
         v-else
         type="button"
-        class="relative flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-all duration-200"
+        class="relative flex items-center gap-3 rounded-md px-3 py-2 text-sm transition-all duration-[160ms]"
         :class="settingsItemClass"
         @click="emit('settings')"
       >
-        <span
-          v-if="settingsActive"
-          class="bg-sidebar-primary absolute top-1/2 left-0 h-4 w-0.5 -translate-y-1/2 rounded-full"
+        <Settings
+          class="size-4 shrink-0"
+          :class="settingsActive ? 'text-primary' : ''"
         />
-        <Settings class="size-4 shrink-0" />
         <span class="truncate">设置</span>
       </button>
 
@@ -255,7 +241,7 @@ watch(
         type="button"
         :aria-label="collapsed ? '展开侧边栏' : '收起侧边栏'"
         :aria-expanded="!collapsed"
-        class="text-muted-foreground hover:bg-sidebar-accent flex w-full items-center gap-3 rounded-lg px-3 py-2 text-sm transition-all duration-200 hover:text-sidebar-accent-foreground"
+        class="text-muted-foreground hover:bg-sidebar-accent/70 hover:text-sidebar-foreground flex w-full items-center gap-3 rounded-md px-3 py-2 text-sm transition-all duration-[160ms]"
         @click="emit('toggle')"
       >
         <PanelLeftClose v-if="!collapsed" class="size-4 shrink-0" />

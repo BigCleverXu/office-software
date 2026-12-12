@@ -38,14 +38,19 @@ const onOpenChange = (open: boolean): void => {
     <AlertDialogContent v-if="state">
       <AlertDialogHeader>
         <AlertDialogTitle>{{ state.title }}</AlertDialogTitle>
-        <AlertDialogDescription>
+        <AlertDialogDescription class="text-muted-foreground text-caption">
           {{ state.description }}
         </AlertDialogDescription>
       </AlertDialogHeader>
       <AlertDialogFooter @click.capture="onFooterClick">
         <AlertDialogCancel>{{ state.cancelText }}</AlertDialogCancel>
         <AlertDialogAction
-          :variant="state.destructive ? 'destructive' : 'default'"
+          :variant="state.destructive ? 'ghost' : 'default'"
+          :class="
+            state.destructive
+              ? 'bg-destructive text-primary-foreground hover:bg-destructive/90'
+              : undefined
+          "
         >
           {{ state.confirmText }}
         </AlertDialogAction>

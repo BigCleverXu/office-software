@@ -161,10 +161,10 @@ watch(
       role="menu"
       aria-label="日期操作"
       tabindex="-1"
-      class="bg-popover text-popover-foreground fixed z-50 min-w-[10rem] rounded-md border p-1 shadow-md outline-hidden"
+      class="bg-popover text-popover-foreground shadow-overlay fixed z-50 min-w-[10rem] rounded-md border p-1 outline-hidden"
       :style="{ top: `${clampedY}px`, left: `${clampedX}px` }"
     >
-      <div class="text-muted-foreground px-2 py-1 text-xs">
+      <div class="text-muted-foreground text-caption num px-2 py-1">
         {{ date }}
       </div>
 

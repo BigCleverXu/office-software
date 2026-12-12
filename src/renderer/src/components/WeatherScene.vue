@@ -91,7 +91,7 @@ const scene = computed(() =>
   --sun-ink: color-mix(
     in oklab,
     var(--color-weather-sun) 26%,
-    oklch(0.26 0.03 62)
+    var(--color-foreground)
   );
   position: absolute;
   top: 8%;
@@ -123,14 +123,14 @@ const scene = computed(() =>
 }
 
 .sun-rays {
-  fill: color-mix(in oklab, var(--color-weather-sun) 84%, white);
+  fill: color-mix(in oklab, var(--color-weather-sun) 84%, var(--card));
   stroke: var(--sun-ink);
   stroke-width: 2.6;
   stroke-linejoin: round;
 }
 
 .sun-disc {
-  fill: color-mix(in oklab, var(--color-weather-sun) 30%, white);
+  fill: color-mix(in oklab, var(--color-weather-sun) 30%, var(--card));
   stroke: var(--sun-ink);
   stroke-width: 2.6;
 }
@@ -144,7 +144,7 @@ const scene = computed(() =>
 }
 
 .sun-cheek {
-  fill: color-mix(in oklab, oklch(0.7 0.17 18) 52%, transparent);
+  fill: color-mix(in oklab, var(--up) 52%, transparent);
 }
 
 /* 少云时太阳稍收敛，避免喧宾夺主 */
@@ -316,8 +316,8 @@ const scene = computed(() =>
   position: absolute;
   height: 38px;
   border-radius: 999px;
-  /* 白色主体 + 云色冷调，浅色卡片上仍有边界 */
-  background: color-mix(in oklab, white 82%, var(--color-weather-cloud));
+  /* 卡片主体色 + 云色冷调，浅色卡片上仍有边界 */
+  background: color-mix(in oklab, var(--card) 82%, var(--color-weather-cloud));
   box-shadow: 0 8px 18px
     color-mix(in oklab, var(--color-weather-cloud) 22%, transparent);
   filter: blur(6px);
@@ -600,7 +600,7 @@ const scene = computed(() =>
   width: 6px;
   height: 6px;
   border-radius: 50%;
-  background: color-mix(in oklab, white 72%, var(--color-weather-snow));
+  background: color-mix(in oklab, var(--card) 72%, var(--color-weather-snow));
   opacity: 0.5;
   animation:
     snow-fall 10s linear infinite,

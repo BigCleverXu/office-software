@@ -185,9 +185,11 @@ const handleRescan = async (): Promise<void> => {
           />
         </div>
         <div class="flex shrink-0 items-center gap-3">
-          <span class="text-muted-foreground text-xs">
+          <span class="text-muted-foreground text-caption">
             共
-            <span class="text-foreground font-medium">{{ sites.length }}</span>
+            <span class="num text-foreground font-medium">{{
+              sites.length
+            }}</span>
             个站点
           </span>
           <Button size="sm" @click="openCreateDialog()">
@@ -205,15 +207,15 @@ const handleRescan = async (): Promise<void> => {
       >
         <span class="empty-state-icon"><Globe class="size-6" /></span>
         <div class="flex flex-col gap-1">
-          <p class="text-foreground text-sm font-semibold">还没有快捷站点</p>
-          <p class="text-sm">把每天要打开的网站放进来，点一下直达</p>
+          <p class="text-foreground text-heading">还没有快捷站点</p>
+          <p class="text-caption">把每天要打开的网站放进来，点一下直达</p>
         </div>
         <div class="flex flex-wrap items-center justify-center gap-2 pt-1">
           <button
             v-for="item in QUICK_SITE_PRESETS"
             :key="item.url"
             type="button"
-            class="hover:bg-muted hover:text-foreground rounded-full border px-3 py-1 text-xs transition-colors"
+            class="bg-card border-border text-muted-foreground hover:bg-muted hover:text-foreground text-caption rounded-full border px-3 py-1 transition-colors"
             @click="openCreateDialog(item)"
           >
             {{ item.name }}
@@ -227,8 +229,8 @@ const handleRescan = async (): Promise<void> => {
       >
         <span class="empty-state-icon"><SearchX class="size-6" /></span>
         <div class="flex flex-col gap-1">
-          <p class="text-foreground text-sm font-semibold">没有匹配的站点</p>
-          <p class="text-sm">换个关键词试试</p>
+          <p class="text-foreground text-heading">没有匹配的站点</p>
+          <p class="text-caption">换个关键词试试</p>
         </div>
       </div>
 
@@ -254,12 +256,12 @@ const handleRescan = async (): Promise<void> => {
       class="pointer-events-none fixed bottom-6 left-1/2 z-50 -translate-x-1/2"
     >
       <div
-        class="bg-popover text-popover-foreground ring-foreground/10 flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm shadow-lg ring-1"
+        class="bg-popover text-popover-foreground border-border shadow-overlay flex items-center gap-2 rounded-lg border px-3.5 py-2 text-sm"
         :role="toast.kind === 'error' ? 'alert' : 'status'"
       >
         <CheckCircle2
           v-if="toast.kind === 'success'"
-          class="size-4 shrink-0 text-emerald-600"
+          class="text-success size-4 shrink-0"
           aria-hidden="true"
         />
         <AlertCircle

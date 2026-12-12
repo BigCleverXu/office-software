@@ -237,7 +237,7 @@ const handleRetry = (): void => {
           </div>
         </div>
 
-        <p v-if="notice" class="text-destructive text-xs">{{ notice }}</p>
+        <p v-if="notice" class="text-destructive text-caption">{{ notice }}</p>
 
         <div class="stagger-list grid grid-cols-2 gap-3 lg:grid-cols-4">
           <IndexCard
@@ -267,7 +267,7 @@ const handleRetry = (): void => {
     </div>
 
     <footer
-      class="bg-muted/30 text-muted-foreground border-t px-6 py-2 text-xs"
+      class="bg-muted/40 border-border text-caption text-muted-foreground border-t px-6 py-2"
     >
       {{ FOOTER_TEXT }}
     </footer>

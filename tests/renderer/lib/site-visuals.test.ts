@@ -64,7 +64,7 @@ describe('siteAccent', () => {
   it('返回的样式包含完整类名，可直接被 Tailwind 扫描', () => {
     const accent = siteAccent('https://example.com/')
     expect(accent).toContain('ring-1')
-    expect(accent).toMatch(/bg-\w+-500\/10/)
+    expect(accent).toMatch(/bg-[\w-]+\/10/)
     expect(accent).not.toContain(' + ')
   })
 })

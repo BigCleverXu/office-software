@@ -18,13 +18,6 @@ import {
   DialogTitle
 } from '@/components/ui/dialog'
 import { Input } from '@/components/ui/input'
-import {
-  Select,
-  SelectContent,
-  SelectItem,
-  SelectTrigger,
-  SelectValue
-} from '@/components/ui/select'
 import { Switch } from '@/components/ui/switch'
 import {
   Tooltip,
@@ -167,7 +160,7 @@ const handleRemove = async (id: string): Promise<void> => {
         <div class="flex max-h-56 flex-col gap-2 overflow-y-auto py-1">
           <div
             v-if="alerts.length === 0"
-            class="text-muted-foreground rounded-lg border border-dashed px-3 py-4 text-center text-sm"
+            class="text-muted-foreground text-caption rounded-lg border border-dashed px-3 py-4 text-center"
           >
             暂无提醒
           </div>
@@ -177,10 +170,10 @@ const handleRemove = async (id: string): Promise<void> => {
             class="flex items-center justify-between gap-2 rounded-lg border border-border/70 px-3 py-2"
           >
             <div class="flex flex-col">
-              <span class="text-sm font-medium tabular-nums">
+              <span class="text-sm font-medium num">
                 {{ formatPriceAlert(alert) }}
               </span>
-              <span class="text-muted-foreground text-xs">
+              <span class="text-muted-foreground text-micro">
                 {{ statusText(alert) }}
               </span>
             </div>
@@ -209,21 +202,25 @@ const handleRemove = async (id: string): Promise<void> => {
         </div>
 
         <div class="flex flex-col gap-2 py-1">
-          <span class="text-muted-foreground text-xs">提醒类型</span>
-          <Select v-model="kind">
-            <SelectTrigger class="w-full">
-              <SelectValue />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem
-                v-for="option in KIND_OPTIONS"
-                :key="option.value"
-                :value="option.value"
-              >
-                {{ option.label }}
-              </SelectItem>
-            </SelectContent>
-          </Select>
+          <span class="text-caption text-muted-foreground">提醒类型</span>
+          <div class="bg-muted inline-flex self-start rounded-lg p-0.5">
+            <Button
+              v-for="option in KIND_OPTIONS"
+              :key="option.value"
+              type="button"
+              size="xs"
+              variant="ghost"
+              :aria-pressed="kind === option.value"
+              :class="
+                kind === option.value
+                  ? 'bg-primary text-primary-foreground shadow-soft rounded-md hover:bg-primary'
+                  : 'text-muted-foreground hover:bg-transparent hover:text-foreground'
+              "
+              @click="kind = option.value"
+            >
+              {{ option.label }}
+            </Button>
+          </div>
           <div v-if="kind === 'range'" class="grid grid-cols-2 gap-2">
             <Input
               v-model="rangeLowText"
@@ -251,7 +248,7 @@ const handleRemove = async (id: string): Promise<void> => {
             @input="clearError"
             @keydown.enter="handleSubmit"
           />
-          <p v-if="error" class="text-destructive text-sm">{{ error }}</p>
+          <p v-if="error" class="text-destructive text-caption">{{ error }}</p>
         </div>
       </template>
 

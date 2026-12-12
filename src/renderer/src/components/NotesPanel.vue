@@ -85,8 +85,8 @@ const categoryNames = computed(() => categoryOptions.value.map((o) => o.name))
 /** 分类标签的选中 / 未选中样式 */
 const categoryChipClass = (active: boolean): string =>
   active
-    ? 'border-primary/60 bg-primary/10 text-primary'
-    : 'border-border text-muted-foreground hover:bg-muted hover:text-foreground'
+    ? 'border-primary/30 bg-primary/10 text-primary'
+    : 'border-border text-muted-foreground hover:bg-accent hover:text-accent-foreground'
 
 /**
  * 关键词与分类双重过滤：
@@ -369,7 +369,7 @@ watch(notes, (list) => {
       >
         <button
           type="button"
-          class="rounded-full border px-2.5 py-0.5 text-xs transition-colors disabled:pointer-events-none disabled:opacity-50"
+          class="text-caption num rounded-full border px-2.5 py-0.5 transition-colors disabled:pointer-events-none disabled:opacity-50"
           :class="categoryChipClass(activeCategory === null)"
           :aria-pressed="activeCategory === null"
           :disabled="renamingCategory"
@@ -380,7 +380,7 @@ watch(notes, (list) => {
         <button
           v-if="uncategorizedCount > 0"
           type="button"
-          class="rounded-full border px-2.5 py-0.5 text-xs transition-colors disabled:pointer-events-none disabled:opacity-50"
+          class="text-caption num rounded-full border px-2.5 py-0.5 transition-colors disabled:pointer-events-none disabled:opacity-50"
           :class="categoryChipClass(activeCategory === '')"
           :aria-pressed="activeCategory === ''"
           :disabled="renamingCategory"
@@ -397,7 +397,7 @@ watch(notes, (list) => {
               :ref="captureRenameInput"
               v-model="renameDraft"
               :maxlength="NOTE_CATEGORY_MAX_LENGTH"
-              class="h-6 w-24 text-xs"
+              class="text-caption h-6 w-24"
               aria-label="重命名分类"
               @keydown.enter.prevent="commitRename"
               @keydown.esc.prevent="cancelRename"
@@ -422,7 +422,7 @@ watch(notes, (list) => {
           <button
             v-else
             type="button"
-            class="rounded-full border px-2.5 py-0.5 text-xs transition-colors disabled:pointer-events-none disabled:opacity-50"
+            class="text-caption num rounded-full border px-2.5 py-0.5 transition-colors disabled:pointer-events-none disabled:opacity-50"
             :class="categoryChipClass(activeCategory === option.name)"
             :aria-pressed="activeCategory === option.name"
             :disabled="renamingCategory"
@@ -473,14 +473,14 @@ watch(notes, (list) => {
         role="group"
         aria-label="批量整理便签"
       >
-        <span class="text-muted-foreground text-xs">
+        <span class="text-muted-foreground text-caption num">
           已选
           <span class="text-foreground font-medium">{{ selectedCount }}</span>
           条
         </span>
         <button
           type="button"
-          class="text-muted-foreground hover:text-foreground text-xs transition-colors disabled:pointer-events-none disabled:opacity-50"
+          class="text-muted-foreground hover:text-foreground text-caption transition-colors disabled:pointer-events-none disabled:opacity-50"
           :disabled="filteredNotes.length === 0"
           @click="toggleSelectAll"
         >
@@ -489,7 +489,7 @@ watch(notes, (list) => {
         <span class="bg-border h-3.5 w-px" aria-hidden="true" />
         <button
           type="button"
-          class="rounded-full border px-2.5 py-0.5 text-xs transition-colors disabled:pointer-events-none disabled:opacity-50"
+          class="text-caption num rounded-full border px-2.5 py-0.5 transition-colors disabled:pointer-events-none disabled:opacity-50"
           :class="categoryChipClass(false)"
           :disabled="!hasSelection"
           @click="handleBatchMove('')"
@@ -500,7 +500,7 @@ watch(notes, (list) => {
           v-for="option in categoryOptions"
           :key="option.name"
           type="button"
-          class="rounded-full border px-2.5 py-0.5 text-xs transition-colors disabled:pointer-events-none disabled:opacity-50"
+          class="text-caption num rounded-full border px-2.5 py-0.5 transition-colors disabled:pointer-events-none disabled:opacity-50"
           :class="categoryChipClass(false)"
           :disabled="!hasSelection"
           @click="handleBatchMove(option.name)"
@@ -512,7 +512,7 @@ watch(notes, (list) => {
             v-model="batchCategory"
             :maxlength="NOTE_CATEGORY_MAX_LENGTH"
             placeholder="新分类…"
-            class="h-6 w-24 text-xs"
+            class="text-caption h-6 w-24"
             aria-label="新建分类并移动"
             :disabled="!hasSelection"
             @keydown.enter.prevent="handleBatchCreate"
@@ -529,13 +529,13 @@ watch(notes, (list) => {
         </div>
         <p
           v-if="selectedCount === 0"
-          class="text-muted-foreground w-full text-xs"
+          class="text-muted-foreground text-caption w-full"
         >
           点击便签卡片选择要整理的便签
         </p>
       </div>
 
-      <p v-if="!selectMode" class="text-muted-foreground text-sm">
+      <p v-if="!selectMode" class="text-muted-foreground text-caption num">
         共
         <span class="text-foreground font-medium">{{ notes.length }}</span>
         条便签 ·
@@ -550,7 +550,7 @@ watch(notes, (list) => {
         class="empty-state text-muted-foreground h-full"
       >
         <span class="empty-state-icon"><StickyNote class="size-6" /></span>
-        <p class="text-sm">{{ emptyText }}</p>
+        <p class="text-body">{{ emptyText }}</p>
       </div>
 
       <div v-else class="stagger-list grid gap-3 sm:grid-cols-2 xl:grid-cols-3">

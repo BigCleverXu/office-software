@@ -2,7 +2,6 @@
 import { computed } from 'vue'
 import { Layers } from 'lucide-vue-next'
 import type { QuickSiteGroup } from '@shared/quick-sites'
-import { siteAccent } from '@/lib/site-visuals'
 import QuickSiteCardShell from '@/components/QuickSiteCardShell.vue'
 
 const props = withDefaults(
@@ -19,8 +18,6 @@ const emit = defineEmits<{
   edit: []
   remove: []
 }>()
-
-const accent = computed(() => siteAccent(props.group.name))
 
 const ariaLabel = computed(
   () => `打开编组 ${props.group.name}（${props.siteCount} 个网站）`
@@ -46,15 +43,14 @@ const handleOpen = (): void => {
   >
     <div class="flex items-start gap-3 pr-14">
       <span
-        class="flex size-9 shrink-0 items-center justify-center rounded-lg"
-        :class="accent"
+        class="bg-primary/10 text-primary flex size-9 shrink-0 items-center justify-center rounded-md"
         aria-hidden="true"
       >
         <Layers class="size-4" />
       </span>
       <div class="flex min-w-0 flex-1 flex-col gap-0.5">
-        <h3 class="truncate text-sm font-medium">{{ group.name }}</h3>
-        <p class="text-muted-foreground truncate text-[11px]">
+        <h3 class="text-heading truncate">{{ group.name }}</h3>
+        <p class="text-muted-foreground text-caption num truncate">
           {{ siteCount }} 个网站
         </p>
       </div>
@@ -62,7 +58,7 @@ const handleOpen = (): void => {
 
     <template #footer>
       <span
-        class="bg-foreground/5 inline-flex max-w-full min-w-0 items-center gap-1 rounded-md px-2 py-0.5 text-[10px] leading-none"
+        class="bg-secondary text-secondary-foreground text-micro inline-flex max-w-full min-w-0 items-center gap-1 rounded-md px-2 py-0.5 leading-none"
       >
         <Layers class="size-3 shrink-0 opacity-70" aria-hidden="true" />
         <span class="truncate">一键打开</span>

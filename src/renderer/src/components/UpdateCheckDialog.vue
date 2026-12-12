@@ -235,78 +235,89 @@ const runInstaller = async (): Promise<void> => {
       </DialogHeader>
 
       <div v-if="release" class="flex flex-col gap-3 py-2">
-        <p class="text-sm">
-          当前版本 {{ currentVersion }} → 新版本 {{ release.version }}
+        <p class="text-caption">
+          当前版本 <span class="num">{{ currentVersion }}</span> → 新版本
+          <span class="num">{{ release.version }}</span>
         </p>
-        <p class="text-muted-foreground text-sm">
-          发布时间：{{ publishedText }}
+        <p class="text-muted-foreground text-caption">
+          发布时间：<span class="num">{{ publishedText }}</span>
         </p>
-        <div class="max-h-64 overflow-y-auto rounded-md border p-3">
-          <p v-if="notesText" class="whitespace-pre-wrap text-sm">
+        <div
+          class="bg-muted/40 border-border max-h-64 overflow-y-auto rounded-lg border p-3"
+        >
+          <p v-if="notesText" class="text-caption whitespace-pre-wrap">
             {{ notesText }}
           </p>
-          <p v-else class="text-muted-foreground text-sm">该版本未填写说明</p>
+          <p v-else class="text-muted-foreground text-caption">
+            该版本未填写说明
+          </p>
         </div>
 
-        <div v-if="isDownloaded" class="rounded-md border p-3">
-          <p class="text-sm font-medium">安装包已下载</p>
-          <p class="text-muted-foreground text-xs break-all">
+        <div
+          v-if="isDownloaded"
+          class="bg-muted/40 border-border rounded-lg border p-3"
+        >
+          <p class="text-heading">安装包已下载</p>
+          <p class="text-muted-foreground text-caption break-all">
             {{ downloadedFileName }}
           </p>
         </div>
 
         <div
           v-else-if="selectedAsset"
-          class="flex flex-col gap-2 rounded-md border p-3"
+          class="border-border bg-muted/40 flex flex-col gap-2 rounded-lg border p-3"
         >
           <div class="flex items-start justify-between gap-2">
             <div class="flex min-w-0 flex-col gap-1">
-              <span class="text-sm font-medium">{{ assetMetaText }}</span>
-              <span class="text-muted-foreground text-xs break-all">
+              <span class="text-heading">{{ assetMetaText }}</span>
+              <span class="text-muted-foreground text-caption break-all">
                 {{ selectedAsset.name }}
               </span>
             </div>
-            <span class="text-muted-foreground shrink-0 text-xs">
+            <span class="text-muted-foreground num text-caption shrink-0">
               {{ assetSizeText }}
             </span>
           </div>
 
           <div class="flex items-center justify-between gap-2">
-            <span class="text-sm font-medium">{{ downloadStatusText }}</span>
+            <span class="text-heading">{{ downloadStatusText }}</span>
             <span
               v-if="isDownloading"
-              class="text-muted-foreground text-xs"
-            >{{ percentText }}</span>
+              class="text-muted-foreground num text-caption"
+              >{{ percentText }}</span
+            >
           </div>
 
           <template v-if="isDownloading">
             <Progress :model-value="progress?.percent ?? 0" />
-            <div class="text-muted-foreground flex justify-between text-xs">
+            <div
+              class="text-muted-foreground num text-caption flex justify-between"
+            >
               <span>已下载 {{ transferredText }} / {{ totalText }}</span>
             </div>
           </template>
 
           <template v-if="isDownloadFailed">
-            <p class="text-destructive text-sm">{{ downloadErrorText }}</p>
+            <p class="text-destructive text-caption">{{ downloadErrorText }}</p>
             <p
               v-if="downloadErrorDetail"
-              class="text-muted-foreground text-xs break-all"
+              class="text-muted-foreground text-caption break-all"
             >
               诊断信息：{{ downloadErrorDetail }}
             </p>
           </template>
         </div>
 
-        <p v-else class="text-muted-foreground text-sm">
+        <p v-else class="text-muted-foreground text-caption">
           当前系统暂无可直接下载的安装包
         </p>
 
-        <p v-if="openFailed" class="text-destructive text-sm">
+        <p v-if="openFailed" class="text-destructive text-caption">
           无法打开安装程序，请从文件夹中手动运行
         </p>
         <p
           v-if="releasePageFailed"
-          class="text-destructive text-sm break-all"
+          class="text-destructive text-caption break-all"
         >
           无法打开浏览器，请手动访问：{{ release.pageUrl }}
         </p>

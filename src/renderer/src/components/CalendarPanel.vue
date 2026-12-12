@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { CalendarDays, Plus } from 'lucide-vue-next'
+import { CalendarDays, Clock, Plus } from 'lucide-vue-next'
 import type {
   CalendarEvent,
   Countdown,
@@ -19,6 +19,8 @@ import MonthCalendar from '@/components/MonthCalendar.vue'
 import { Button } from '@/components/ui/button'
 import { confirm } from '@/composables/useConfirm'
 import { useCalendar } from '@/composables/useCalendar'
+import { useToday } from '@/composables/useToday'
+import { describeDayDistance } from '@/lib/day-distance'
 
 /** Tab 视图标识 */
 type CalendarTab = 'calendar' | 'countdowns' | 'holidays'
@@ -29,6 +31,16 @@ const month = ref(now.getMonth() + 1)
 
 /** 月历选中的日期，作为新建倒计日的默认日期 */
 const selectedDate = ref<string | null>(null)
+
+/** 本地今天（跨零点、窗口重新聚焦时自动刷新），作为距今天数的基准 */
+const todayKey = useToday()
+
+/** 选中日期相对今天的整日差，未选中或日期非法时为 null */
+const selectedDayDistance = computed(() =>
+  selectedDate.value
+    ? describeDayDistance(selectedDate.value, todayKey.value)
+    : null
+)
 
 /** 当前 Tab，默认展示日历 */
 const activeTab = ref<CalendarTab>('calendar')
@@ -314,18 +326,22 @@ const handleDetailRemove = async (): Promise<void> => {
       <div
         role="tablist"
         aria-label="日历视图切换"
-        class="bg-muted ring-foreground/5 inline-flex items-center rounded-lg p-1 ring-1"
+        class="bg-muted inline-flex items-center gap-1 rounded-lg p-1"
       >
         <Button
           id="calendar-tab-calendar"
           role="tab"
           size="sm"
-          class="transition-all duration-200"
-          :variant="activeTab === 'calendar' ? 'secondary' : 'ghost'"
+          variant="ghost"
+          class="rounded-md transition-all duration-200"
           :aria-selected="activeTab === 'calendar'"
           :tabindex="activeTab === 'calendar' ? 0 : -1"
           aria-controls="calendar-panel-calendar"
-          :class="activeTab === 'calendar' ? 'shadow-soft' : ''"
+          :class="
+            activeTab === 'calendar'
+              ? 'bg-card text-foreground shadow-soft'
+              : 'text-muted-foreground hover:text-foreground'
+          "
           @click="selectTab('calendar')"
         >
           日历
@@ -334,12 +350,16 @@ const handleDetailRemove = async (): Promise<void> => {
           id="calendar-tab-countdowns"
           role="tab"
           size="sm"
-          class="transition-all duration-200"
-          :variant="activeTab === 'countdowns' ? 'secondary' : 'ghost'"
+          variant="ghost"
+          class="rounded-md transition-all duration-200"
           :aria-selected="activeTab === 'countdowns'"
           :tabindex="activeTab === 'countdowns' ? 0 : -1"
           aria-controls="calendar-panel-countdowns"
-          :class="activeTab === 'countdowns' ? 'shadow-soft' : ''"
+          :class="
+            activeTab === 'countdowns'
+              ? 'bg-card text-foreground shadow-soft'
+              : 'text-muted-foreground hover:text-foreground'
+          "
           @click="selectTab('countdowns')"
         >
           倒计日
@@ -348,12 +368,16 @@ const handleDetailRemove = async (): Promise<void> => {
           id="calendar-tab-holidays"
           role="tab"
           size="sm"
-          class="transition-all duration-200"
-          :variant="activeTab === 'holidays' ? 'secondary' : 'ghost'"
+          variant="ghost"
+          class="rounded-md transition-all duration-200"
           :aria-selected="activeTab === 'holidays'"
           :tabindex="activeTab === 'holidays' ? 0 : -1"
           aria-controls="calendar-panel-holidays"
-          :class="activeTab === 'holidays' ? 'shadow-soft' : ''"
+          :class="
+            activeTab === 'holidays'
+              ? 'bg-card text-foreground shadow-soft'
+              : 'text-muted-foreground hover:text-foreground'
+          "
           @click="selectTab('holidays')"
         >
           节假日大全
@@ -374,10 +398,10 @@ const handleDetailRemove = async (): Promise<void> => {
         id="calendar-panel-calendar"
         role="tabpanel"
         aria-labelledby="calendar-tab-calendar"
-        class="min-h-0"
+        class="shrink-0"
       >
         <div
-          class="bg-card shadow-soft w-full rounded-2xl border border-border/70 p-4"
+          class="bg-card shadow-soft border-border w-full rounded-lg border p-4"
         >
           <MonthCalendar
             v-model:year="year"
@@ -395,10 +419,59 @@ const handleDetailRemove = async (): Promise<void> => {
 
         <p
           v-if="showHolidayFallback"
-          class="text-muted-foreground mt-3 text-xs"
+          class="text-muted-foreground text-caption mt-3"
         >
           {{ year }} 年节假日数据暂不可用，仅显示周末
         </p>
+
+        <div
+          role="status"
+          aria-live="polite"
+          class="bg-card border-border shadow-lift sticky bottom-0 z-10 mt-3 flex items-center gap-2 rounded-md border px-3 py-2"
+        >
+          <Clock
+            class="text-muted-foreground size-4 shrink-0"
+            aria-hidden="true"
+          />
+          <p
+            v-if="selectedDayDistance"
+            class="text-body num flex min-w-0 items-center gap-1 whitespace-nowrap"
+            :class="
+              selectedDayDistance.status === 'past'
+                ? 'text-muted-foreground'
+                : ''
+            "
+          >
+            <template v-if="selectedDayDistance.status === 'future'">
+              距离
+              <span class="font-medium">{{
+                selectedDayDistance.dateLabel
+              }}</span>
+              还有
+              <span class="text-primary font-semibold">{{
+                selectedDayDistance.days
+              }}</span>
+              天
+            </template>
+            <template v-else-if="selectedDayDistance.status === 'today'">
+              <span class="font-medium">{{
+                selectedDayDistance.dateLabel
+              }}</span>
+              就是今天
+            </template>
+            <template v-else>
+              <span class="font-medium">{{
+                selectedDayDistance.dateLabel
+              }}</span>
+              已过去
+              <span class="font-semibold">{{ selectedDayDistance.days }}</span>
+              天
+            </template>
+          </p>
+          <p v-else class="text-caption text-muted-foreground">
+            点击日期查看距离今天的天数
+          </p>
+        </div>
       </section>
 
       <section
@@ -409,8 +482,8 @@ const handleDetailRemove = async (): Promise<void> => {
         class="flex min-h-0 flex-col"
       >
         <div class="mb-2 flex shrink-0 items-center justify-between gap-2">
-          <h2 class="text-sm font-medium">倒计日</h2>
-          <span class="text-muted-foreground text-xs">
+          <h2 class="text-heading">倒计日</h2>
+          <span class="text-muted-foreground text-caption num">
             共 {{ countdowns.length }} 个
           </span>
         </div>
@@ -422,7 +495,7 @@ const handleDetailRemove = async (): Promise<void> => {
           <span class="empty-state-icon"
             ><CalendarDays class="size-6" aria-hidden="true"
           /></span>
-          <p class="text-sm">还没有倒计日，点击新建添加一个吧</p>
+          <p class="text-body">还没有倒计日，点击新建添加一个吧</p>
         </div>
 
         <div

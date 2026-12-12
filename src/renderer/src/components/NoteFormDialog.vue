@@ -49,10 +49,10 @@ const canSave = computed(
 /** 颜色按钮对应的圆点样式与无障碍文案（显式映射） */
 const COLOR_DOT_STYLES: Record<NoteColor, string> = {
   default: 'bg-muted-foreground/40',
-  yellow: 'bg-yellow-400',
-  green: 'bg-green-500',
-  blue: 'bg-blue-500',
-  pink: 'bg-pink-400'
+  yellow: 'bg-warning',
+  green: 'bg-success',
+  blue: 'bg-info',
+  pink: 'bg-primary'
 }
 
 const COLOR_LABELS: Record<NoteColor, string> = {
@@ -122,7 +122,7 @@ const handleSubmit = (): void => {
             v-model="content"
             rows="6"
             placeholder="写点什么…"
-            class="dark:bg-input/30 border-input focus-visible:border-ring focus-visible:ring-ring/50 placeholder:text-muted-foreground min-h-28 w-full min-w-0 resize-y rounded-lg border bg-transparent px-2.5 py-2 text-base outline-none transition-colors focus-visible:ring-3 md:text-sm"
+            class="border-input bg-card focus-visible:border-primary focus-visible:ring-ring placeholder:text-muted-foreground min-h-28 w-full min-w-0 resize-y rounded-md border px-2.5 py-2 text-base outline-none transition-colors focus-visible:ring-2 md:text-sm"
           />
         </div>
 
@@ -142,11 +142,11 @@ const handleSubmit = (): void => {
               v-for="name in categories ?? []"
               :key="name"
               type="button"
-              class="rounded-full border px-2.5 py-0.5 text-xs transition-colors"
+              class="text-caption rounded-full border px-2.5 py-0.5 transition-colors"
               :class="
                 category === name
-                  ? 'border-primary/60 bg-primary/10 text-primary'
-                  : 'border-border text-muted-foreground hover:bg-muted hover:text-foreground'
+                  ? 'border-primary/30 bg-primary/10 text-primary'
+                  : 'border-border text-muted-foreground hover:bg-accent hover:text-accent-foreground'
               "
               :aria-pressed="category === name"
               @click="category = name"
@@ -156,7 +156,7 @@ const handleSubmit = (): void => {
             <button
               v-if="category"
               type="button"
-              class="border-border text-muted-foreground hover:bg-muted hover:text-foreground rounded-full border px-2.5 py-0.5 text-xs transition-colors"
+              class="border-border text-muted-foreground hover:bg-accent hover:text-accent-foreground text-caption rounded-full border px-2.5 py-0.5 transition-colors"
               @click="category = ''"
             >
               不分类
@@ -179,7 +179,7 @@ const handleSubmit = (): void => {
               :class="[
                 option.dotClass,
                 {
-                  'ring-2 ring-foreground/40': color === option.value
+                  'ring-primary/60 ring-2': color === option.value
                 }
               ]"
               :aria-label="option.label"
@@ -194,7 +194,7 @@ const handleSubmit = (): void => {
           <Switch id="note-pinned" v-model="pinned" />
         </div>
 
-        <p v-if="error" class="text-destructive text-xs">{{ error }}</p>
+        <p v-if="error" class="text-destructive text-caption">{{ error }}</p>
       </div>
 
       <DialogFooter>

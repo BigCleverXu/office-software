@@ -31,12 +31,12 @@ const triggerLabel = computed(() =>
 
 const triggerClass = computed(() =>
   isCategorized.value
-    ? 'inline-flex w-fit items-center gap-1 rounded-full bg-foreground/5 px-2 py-0.5 text-[11px] leading-none transition-colors hover:bg-foreground/10'
-    : 'inline-flex w-fit items-center gap-1 rounded-full border border-dashed border-border/70 bg-transparent px-2 py-0.5 text-[11px] leading-none text-muted-foreground opacity-60 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100'
+    ? 'inline-flex w-fit items-center gap-1 rounded-full bg-secondary text-secondary-foreground text-2xs px-2 py-0.5 leading-none transition-colors hover:bg-muted'
+    : 'inline-flex w-fit items-center gap-1 rounded-full border border-dashed border-border/70 bg-transparent px-2 py-0.5 text-2xs leading-none text-muted-foreground opacity-60 transition-opacity group-hover:opacity-100 group-focus-within:opacity-100'
 )
 
 const OPTION_BASE_CLASS =
-  'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-xs outline-none transition-colors hover:bg-muted hover:text-foreground focus-visible:bg-muted focus-visible:text-foreground'
+  'flex w-full items-center gap-2 rounded-md px-2 py-1.5 text-left text-caption outline-none transition-colors hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground'
 
 interface CategoryOption {
   value: string
@@ -61,7 +61,7 @@ const categoryOptions = computed<CategoryOption[]>(() => {
   return options.map((option) => ({
     ...option,
     class: option.selected
-      ? `${OPTION_BASE_CLASS} bg-muted text-foreground`
+      ? `${OPTION_BASE_CLASS} bg-accent text-accent-foreground`
       : `${OPTION_BASE_CLASS} text-muted-foreground`
   }))
 })
@@ -129,7 +129,7 @@ function createCategory(): void {
           v-model="draftCategory"
           :maxlength="NOTE_CATEGORY_MAX_LENGTH"
           placeholder="新分类名…"
-          class="h-7 text-xs"
+          class="text-caption h-7"
           @keydown.enter.prevent="createCategory"
         />
         <Button

@@ -1,9 +1,9 @@
 use chrono::{Datelike, Local, NaiveDate, TimeZone, Timelike, Weekday};
 use serde::{Deserialize, Serialize};
 
-pub const APP_MODULE_IDS: [&str; 13] = [
+pub const APP_MODULE_IDS: [&str; 14] = [
     "alarms", "calendar", "water", "market", "gold", "weather", "news", "notes", "files",
-    "devices", "tasks", "sites", "games",
+    "convert", "devices", "tasks", "sites", "games",
 ];
 
 pub fn now_ms() -> i64 {
@@ -393,14 +393,6 @@ pub struct WaterState {
     pub records: Vec<WaterRecord>,
     pub today_count: i64,
     pub today_total_ml: i64,
-}
-
-#[derive(Debug, Clone, Serialize, Deserialize)]
-#[serde(rename_all = "camelCase")]
-pub struct WaterSyncResult {
-    pub ok: bool,
-    pub event_count: i64,
-    pub message: String,
 }
 
 pub const MIN_CUP_ML: i64 = 50;

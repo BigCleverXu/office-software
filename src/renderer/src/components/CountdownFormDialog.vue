@@ -97,7 +97,7 @@ const handleSubmit = (): void => {
       </DialogHeader>
 
       <div class="flex flex-col gap-4 py-2">
-        <div class="flex flex-col gap-1.5">
+        <div class="flex flex-col gap-2">
           <Label for="countdown-title">标题</Label>
           <Input
             id="countdown-title"
@@ -106,12 +106,12 @@ const handleSubmit = (): void => {
             placeholder="例如：国庆假期"
             :aria-invalid="Boolean(titleError)"
           />
-          <p v-if="titleError" class="text-destructive text-xs">
+          <p v-if="titleError" class="text-destructive text-caption">
             {{ titleError }}
           </p>
         </div>
 
-        <div class="flex flex-col gap-1.5">
+        <div class="flex flex-col gap-2">
           <Label for="countdown-date">目标日期</Label>
           <Input
             id="countdown-date"
@@ -119,12 +119,12 @@ const handleSubmit = (): void => {
             type="date"
             :aria-invalid="Boolean(dateError)"
           />
-          <p v-if="dateError" class="text-destructive text-xs">
+          <p v-if="dateError" class="text-destructive text-caption">
             {{ dateError }}
           </p>
         </div>
 
-        <p v-if="error" class="text-destructive text-xs">{{ error }}</p>
+        <p v-if="error" class="text-destructive text-caption">{{ error }}</p>
       </div>
 
       <DialogFooter>

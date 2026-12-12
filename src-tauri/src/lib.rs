@@ -7,6 +7,7 @@ use db::{resolve_database_path, Db};
 use models::{AppSettings, APP_MODULE_IDS};
 use modules::alarms::AlarmStore;
 use modules::calendar::{CalendarEventStore, CountdownStore, HolidayService};
+use modules::convert::service::ConvertService;
 use modules::devices::DeviceService;
 use modules::files::FileService;
 use modules::gold::{self, GoldService};
@@ -162,7 +163,6 @@ pub fn run() {
             modules::water::water_add_cup,
             modules::water::water_set_cup,
             modules::water::water_remove_last,
-            modules::water::water_sync_calendar,
             modules::settings::settings_get,
             modules::settings::settings_update,
             modules::settings::settings_open_data_dir,
@@ -200,6 +200,22 @@ pub fn run() {
             modules::files::files_service_status,
             modules::files::files_install_service,
             modules::files::files_uninstall_service,
+            modules::convert::commands::convert_get_state,
+            modules::convert::commands::convert_detect_engines,
+            modules::convert::commands::convert_pick_files,
+            modules::convert::commands::convert_pick_output_dir,
+            modules::convert::commands::convert_enqueue,
+            modules::convert::commands::convert_cancel_item,
+            modules::convert::commands::convert_clear_finished,
+            modules::convert::commands::convert_open_output,
+            modules::convert::commands::convert_reveal_output,
+            modules::convert::commands::convert_update_settings,
+            modules::convert::commands::convert_engine_catalog,
+            modules::convert::commands::convert_engine_install,
+            modules::convert::commands::convert_engine_cancel_install,
+            modules::convert::commands::convert_engine_uninstall,
+            modules::convert::commands::convert_open_engine_source,
+            modules::convert::commands::convert_check_targets,
             modules::sites::quick_sites_list,
             modules::sites::quick_sites_create,
             modules::sites::quick_sites_update,
@@ -251,6 +267,7 @@ pub fn run() {
             let gold = Arc::new(GoldService::new(database.clone()));
             let weather = Arc::new(WeatherService::new(database.clone()));
             let files = Arc::new(FileService::new(database.clone(), &storage_dir));
+            let convert = Arc::new(ConvertService::new(database.clone(), storage_dir.clone()));
             let devices = Arc::new(DeviceService::new());
             let tasks = Arc::new(TaskService::new());
             let update = Arc::new(UpdateService::new(app.package_info().version.to_string()));
@@ -273,6 +290,7 @@ pub fn run() {
                 weather: weather.clone(),
                 news: NewsStore::new(database.clone()),
                 files: files.clone(),
+                convert,
                 sites,
                 site_groups,
                 devices,

@@ -73,12 +73,14 @@ const handleRemove = (): void => {
 
       <div class="flex flex-col items-center gap-1 py-4">
         <p
-          class="text-2xl font-semibold"
+          class="num text-2xl font-semibold"
           :class="isPast ? 'text-muted-foreground' : 'text-primary'"
         >
           {{ statusLabel }}
         </p>
-        <p class="text-muted-foreground text-xs">目标日期：{{ dateLabel }}</p>
+        <p class="text-muted-foreground text-caption num">
+          目标日期：{{ dateLabel }}
+        </p>
       </div>
 
       <DialogFooter>

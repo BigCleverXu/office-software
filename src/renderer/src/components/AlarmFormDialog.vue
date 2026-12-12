@@ -9,7 +9,6 @@ import type {
   Weekday
 } from '@shared/types'
 import { Button } from '@/components/ui/button'
-import { Checkbox } from '@/components/ui/checkbox'
 import {
   Dialog,
   DialogContent,
@@ -171,43 +170,50 @@ const handleSubmit = (): void => {
             </Select>
             <span class="text-muted-foreground text-sm">提醒一次</span>
           </div>
-          <p class="text-muted-foreground text-xs">
+          <p class="text-muted-foreground text-caption">
             保存后经过一个间隔首次提醒，之后按间隔循环。
           </p>
         </div>
 
         <div class="flex flex-col gap-2">
           <Label>重复周期</Label>
-          <Select v-model="repeat">
-            <SelectTrigger class="w-full">
-              <SelectValue placeholder="选择重复周期" />
-            </SelectTrigger>
-            <SelectContent>
-              <SelectItem
-                v-for="option in REPEAT_OPTIONS"
-                :key="option.value"
-                :value="option.value"
-              >
-                {{ option.label }}
-              </SelectItem>
-            </SelectContent>
-          </Select>
+          <div class="flex flex-wrap gap-1.5">
+            <button
+              v-for="option in REPEAT_OPTIONS"
+              :key="option.value"
+              type="button"
+              class="text-caption rounded-md border border-transparent px-2.5 py-1 font-medium transition-colors"
+              :class="
+                repeat === option.value
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-muted text-muted-foreground hover:bg-accent'
+              "
+              :aria-pressed="repeat === option.value"
+              @click="repeat = option.value"
+            >
+              {{ option.label }}
+            </button>
+          </div>
         </div>
 
         <div v-if="isWeekly" class="flex flex-col gap-2">
           <Label>选择星期</Label>
-          <div class="flex flex-wrap gap-4">
-            <label
+          <div class="flex flex-wrap gap-1.5">
+            <button
               v-for="option in WEEKDAY_OPTIONS"
               :key="option.value"
-              class="flex cursor-pointer items-center gap-2 text-sm"
+              type="button"
+              class="text-caption rounded-md border border-transparent px-2.5 py-1 font-medium transition-colors"
+              :class="
+                weekdays.includes(option.value)
+                  ? 'bg-primary text-primary-foreground'
+                  : 'bg-muted text-muted-foreground hover:bg-accent'
+              "
+              :aria-pressed="weekdays.includes(option.value)"
+              @click="toggleWeekday(option.value)"
             >
-              <Checkbox
-                :model-value="weekdays.includes(option.value)"
-                @update:model-value="() => toggleWeekday(option.value)"
-              />
               {{ option.label }}
-            </label>
+            </button>
           </div>
         </div>
 
@@ -218,10 +224,10 @@ const handleSubmit = (): void => {
           <Switch id="alarm-enabled" v-model="enabled" />
         </div>
 
-        <p v-if="validationError" class="text-destructive text-sm">
+        <p v-if="validationError" class="text-destructive text-caption">
           {{ validationError }}
         </p>
-        <p v-if="error" class="text-destructive text-sm">{{ error }}</p>
+        <p v-if="error" class="text-destructive text-caption">{{ error }}</p>
       </div>
 
       <DialogFooter>

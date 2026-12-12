@@ -1,11 +1,13 @@
 <script setup lang="ts">
 import { computed, reactive, ref, watch } from 'vue'
-import { Cpu, HardDrive, MemoryStick, MonitorCog, Network } from 'lucide-vue-next'
 import {
-  TASK_SPARKLINE_POINTS,
-  formatBytes,
-  formatRate
-} from '@shared/tasks'
+  Cpu,
+  HardDrive,
+  MemoryStick,
+  MonitorCog,
+  Network
+} from 'lucide-vue-next'
+import { TASK_SPARKLINE_POINTS, formatBytes, formatRate } from '@shared/tasks'
 import type {
   DiskMetric,
   GpuMetric,
@@ -184,7 +186,7 @@ watch(
         <Cpu class="size-6" aria-hidden="true" />
       </span>
       <p class="text-sm">正在等待性能数据</p>
-      <p class="text-xs">数据就绪后会自动刷新，无需手动操作</p>
+      <p class="text-caption">数据就绪后会自动刷新，无需手动操作</p>
     </div>
 
     <template v-else>
@@ -196,9 +198,7 @@ watch(
                 <Cpu class="text-muted-foreground size-4" aria-hidden="true" />
                 CPU
               </span>
-              <span
-                class="font-mono text-3xl leading-none font-semibold tabular-nums"
-              >
+              <span class="num text-xl font-semibold">
                 {{ (cpu?.usagePercent ?? 0).toFixed(0) }}%
               </span>
             </div>
@@ -207,21 +207,21 @@ watch(
               :values="cpuHistory"
               label="CPU 使用率趋势"
               :height="36"
-              class="text-primary"
+              color="var(--chart-1)"
             />
 
-            <div class="grid grid-cols-2 gap-3 text-xs sm:grid-cols-3">
+            <div class="text-caption grid grid-cols-2 gap-3 sm:grid-cols-3">
               <div class="flex flex-col gap-0.5">
                 <span class="text-muted-foreground">当前频率</span>
-                <span class="font-mono tabular-nums">{{ cpuFrequencyLabel }}</span>
+                <span class="num">{{ cpuFrequencyLabel }}</span>
               </div>
               <div class="flex flex-col gap-0.5">
                 <span class="text-muted-foreground">负载均值</span>
-                <span class="font-mono tabular-nums">{{ loadAverageLabel }}</span>
+                <span class="num">{{ loadAverageLabel }}</span>
               </div>
               <div class="flex flex-col gap-0.5">
                 <span class="text-muted-foreground">逻辑核心</span>
-                <span class="font-mono tabular-nums">
+                <span class="num">
                   {{ cpu?.perCore.length ?? 0 }}
                 </span>
               </div>
@@ -237,7 +237,7 @@ watch(
                 class="flex flex-col gap-1"
               >
                 <div
-                  class="text-muted-foreground flex items-center justify-between font-mono text-[11px] tabular-nums"
+                  class="text-micro text-muted-foreground num flex items-center justify-between"
                 >
                   <span>核心 {{ core.index + 1 }}</span>
                   <span>{{ core.usagePercent.toFixed(0) }}%</span>
@@ -245,7 +245,7 @@ watch(
                 <Progress :model-value="core.usagePercent" class="h-1.5" />
               </div>
             </div>
-            <p v-else class="text-muted-foreground text-xs">
+            <p v-else class="text-muted-foreground text-caption">
               当前平台不提供每核心数据
             </p>
           </CardContent>
@@ -262,20 +262,18 @@ watch(
                   />
                   内存
                 </span>
-                <span class="font-mono text-xs tabular-nums">
+                <span class="num text-caption">
                   {{ memoryUsage.toFixed(0) }}%
                 </span>
               </div>
               <Progress :model-value="memoryUsage" class="h-1.5" />
               <div
-                class="text-muted-foreground flex items-center justify-between font-mono text-xs tabular-nums"
+                class="text-caption text-muted-foreground num flex items-center justify-between"
               >
-                <span>
-                  已用 {{ formatBytes(memory?.usedBytes ?? 0) }}
-                </span>
+                <span> 已用 {{ formatBytes(memory?.usedBytes ?? 0) }} </span>
                 <span>共 {{ formatBytes(memory?.totalBytes ?? 0) }}</span>
               </div>
-              <p class="text-muted-foreground text-xs">
+              <p class="text-muted-foreground text-caption">
                 可用 {{ formatBytes(memory?.availableBytes ?? 0) }}
               </p>
             </CardContent>
@@ -285,20 +283,20 @@ watch(
             <CardContent class="flex flex-col gap-3 px-5 py-4">
               <div class="flex items-center justify-between gap-2">
                 <span class="text-sm font-medium">交换分区</span>
-                <span class="font-mono text-xs tabular-nums">
+                <span class="num text-caption">
                   {{ swapUsage.toFixed(0) }}%
                 </span>
               </div>
               <template v-if="(swap?.totalBytes ?? 0) > 0">
                 <Progress :model-value="swapUsage" class="h-1.5" />
                 <div
-                  class="text-muted-foreground flex items-center justify-between font-mono text-xs tabular-nums"
+                  class="text-caption text-muted-foreground num flex items-center justify-between"
                 >
                   <span>已用 {{ formatBytes(swap?.usedBytes ?? 0) }}</span>
                   <span>共 {{ formatBytes(swap?.totalBytes ?? 0) }}</span>
                 </div>
               </template>
-              <p v-else class="text-muted-foreground text-xs">
+              <p v-else class="text-muted-foreground text-caption">
                 当前平台未启用交换分区
               </p>
             </CardContent>
@@ -309,10 +307,13 @@ watch(
       <section class="flex flex-col gap-3">
         <div class="flex items-baseline justify-between gap-2">
           <h2 class="flex items-center gap-1.5 text-sm font-medium">
-            <HardDrive class="text-muted-foreground size-4" aria-hidden="true" />
+            <HardDrive
+              class="text-muted-foreground size-4"
+              aria-hidden="true"
+            />
             磁盘
           </h2>
-          <span class="text-muted-foreground font-mono text-xs tabular-nums">
+          <span class="text-muted-foreground text-caption num">
             {{ diskCards.length }} 个
           </span>
         </div>
@@ -335,12 +336,12 @@ watch(
                   {{ card.disk.fileSystem || '未知文件系统' }}
                 </Badge>
               </div>
-              <p class="text-muted-foreground truncate font-mono text-xs">
+              <p class="text-muted-foreground text-caption truncate">
                 {{ card.disk.mountPoint || '—' }}
               </p>
               <Progress :model-value="card.usagePercent" class="h-1.5" />
               <div
-                class="text-muted-foreground flex items-center justify-between font-mono text-xs tabular-nums"
+                class="text-caption text-muted-foreground num flex items-center justify-between"
               >
                 <span>{{ card.usagePercent.toFixed(0) }}%</span>
                 <span>
@@ -351,27 +352,27 @@ watch(
 
               <div class="grid grid-cols-2 gap-3">
                 <div class="flex flex-col gap-1">
-                  <span class="text-muted-foreground text-xs">读取</span>
-                  <span class="font-mono text-xs tabular-nums">
+                  <span class="text-muted-foreground text-caption">读取</span>
+                  <span class="num text-caption">
                     {{ formatRate(card.disk.readBytesPerSec) }}
                   </span>
                   <TaskSparkline
                     :values="card.readValues"
                     label="磁盘读取速率趋势"
                     :height="24"
-                    class="text-sky-600 dark:text-sky-400"
+                    color="var(--chart-2)"
                   />
                 </div>
                 <div class="flex flex-col gap-1">
-                  <span class="text-muted-foreground text-xs">写入</span>
-                  <span class="font-mono text-xs tabular-nums">
+                  <span class="text-muted-foreground text-caption">写入</span>
+                  <span class="num text-caption">
                     {{ formatRate(card.disk.writeBytesPerSec) }}
                   </span>
                   <TaskSparkline
                     :values="card.writeValues"
                     label="磁盘写入速率趋势"
                     :height="24"
-                    class="text-amber-600 dark:text-amber-400"
+                    color="var(--chart-4)"
                   />
                 </div>
               </div>
@@ -392,7 +393,7 @@ watch(
             <Network class="text-muted-foreground size-4" aria-hidden="true" />
             网络
           </h2>
-          <span class="text-muted-foreground font-mono text-xs tabular-nums">
+          <span class="text-muted-foreground text-caption num">
             {{ networkCards.length }} 个网卡
           </span>
         </div>
@@ -415,33 +416,33 @@ watch(
 
               <div class="grid grid-cols-2 gap-3">
                 <div class="flex flex-col gap-1">
-                  <span class="text-muted-foreground text-xs">接收</span>
-                  <span class="font-mono text-xs tabular-nums">
+                  <span class="text-muted-foreground text-caption">接收</span>
+                  <span class="num text-caption">
                     {{ formatRate(card.network.receivedBytesPerSec) }}
                   </span>
                   <TaskSparkline
                     :values="card.rxValues"
                     label="网络接收速率趋势"
                     :height="24"
-                    class="text-emerald-600 dark:text-emerald-400"
+                    color="var(--chart-3)"
                   />
                 </div>
                 <div class="flex flex-col gap-1">
-                  <span class="text-muted-foreground text-xs">发送</span>
-                  <span class="font-mono text-xs tabular-nums">
+                  <span class="text-muted-foreground text-caption">发送</span>
+                  <span class="num text-caption">
                     {{ formatRate(card.network.transmittedBytesPerSec) }}
                   </span>
                   <TaskSparkline
                     :values="card.txValues"
                     label="网络发送速率趋势"
                     :height="24"
-                    class="text-sky-600 dark:text-sky-400"
+                    color="var(--chart-2)"
                   />
                 </div>
               </div>
 
               <div
-                class="text-muted-foreground flex flex-col gap-0.5 font-mono text-[11px] tabular-nums"
+                class="text-micro text-muted-foreground num flex flex-col gap-0.5"
               >
                 <span>
                   累计接收 {{ formatBytes(card.network.totalReceivedBytes) }}
@@ -470,7 +471,7 @@ watch(
             />
             GPU
           </h2>
-          <span class="text-muted-foreground font-mono text-xs tabular-nums">
+          <span class="text-muted-foreground text-caption num">
             {{ gpuCards.length }} 个
           </span>
         </div>
@@ -495,15 +496,13 @@ watch(
               </div>
 
               <template v-if="card.gpu.usagePercent !== null">
-                <div
-                  class="flex items-center justify-between font-mono text-xs tabular-nums"
-                >
+                <div class="text-caption num flex items-center justify-between">
                   <span class="text-muted-foreground">使用率</span>
                   <span>{{ card.gpu.usagePercent.toFixed(0) }}%</span>
                 </div>
                 <Progress :model-value="card.gpu.usagePercent" class="h-1.5" />
               </template>
-              <p v-else class="text-muted-foreground text-xs">
+              <p v-else class="text-muted-foreground text-caption">
                 使用率：{{ UNAVAILABLE }}
               </p>
 
@@ -512,12 +511,12 @@ watch(
                   card.gpu.memoryTotalBytes !== null &&
                   card.gpu.memoryUsedBytes !== null
                 "
-                class="text-muted-foreground font-mono text-xs tabular-nums"
+                class="text-caption text-muted-foreground num"
               >
                 显存 {{ formatBytes(card.gpu.memoryUsedBytes) }} /
                 {{ formatBytes(card.gpu.memoryTotalBytes) }}
               </p>
-              <p v-else class="text-muted-foreground text-xs">
+              <p v-else class="text-muted-foreground text-caption">
                 显存：{{ UNAVAILABLE }}
               </p>
             </CardContent>

@@ -49,17 +49,20 @@ const metrics = computed<Metric[]>(() => [
 </script>
 
 <template>
-  <div class="bg-card shadow-soft rounded-xl border border-border/70 px-4 py-3">
+  <div class="bg-muted/40 border-border/70 rounded-lg border px-4 py-3">
     <div class="flex items-center justify-between gap-2">
-      <span class="text-muted-foreground text-xs">{{ title }}</span>
-      <span v-if="summary.heldCount > 0" class="text-muted-foreground text-xs">
+      <span class="text-caption text-muted-foreground">{{ title }}</span>
+      <span
+        v-if="summary.heldCount > 0"
+        class="text-caption text-muted-foreground"
+      >
         {{ summary.heldCount }} 只持仓
       </span>
     </div>
 
     <p
       v-if="summary.heldCount === 0"
-      class="text-muted-foreground py-2 text-xs"
+      class="text-muted-foreground text-caption py-2"
     >
       填写持仓数量与成本后自动统计盈亏
     </p>
@@ -73,11 +76,10 @@ const metrics = computed<Metric[]>(() => [
         :key="metric.label"
         class="flex flex-col gap-0.5"
       >
-        <span class="text-muted-foreground text-xs">{{ metric.label }}</span>
-        <span
-          class="font-mono text-sm font-semibold tabular-nums"
-          :class="metric.tone"
-        >
+        <span class="text-caption text-muted-foreground">
+          {{ metric.label }}
+        </span>
+        <span class="num text-sm font-semibold" :class="metric.tone">
           {{ metric.value }}
         </span>
       </div>

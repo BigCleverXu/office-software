@@ -205,7 +205,9 @@ const handleRemoveTarget = (key: string): void => {
       </Button>
     </div>
 
-    <div class="flex flex-col gap-2 rounded-lg border bg-muted/30 p-3">
+    <div
+      class="bg-muted/40 border-border flex flex-col gap-2 rounded-lg border p-3"
+    >
       <Select
         :model-value="draftBrowserId"
         @update:model-value="handleDraftBrowserChange"
@@ -266,29 +268,29 @@ const handleRemoveTarget = (key: string): void => {
 
       <p
         v-if="draftProfileHint"
-        class="text-muted-foreground text-xs break-words"
+        class="text-muted-foreground text-caption break-words"
       >
         {{ draftProfileHint }}
       </p>
       <p
         v-else-if="detectedBrowserCount === 0"
-        class="text-muted-foreground text-xs break-words"
+        class="text-muted-foreground text-caption break-words"
       >
         未检测到可指定的浏览器，仍可使用系统默认打开
       </p>
-      <p v-if="duplicateHint" class="text-destructive text-xs break-words">
+      <p v-if="duplicateHint" class="text-destructive text-caption break-words">
         该打开方式已添加
       </p>
     </div>
 
     <div v-if="targetRows.length > 0" class="flex flex-col gap-1.5">
       <div class="flex items-center justify-between gap-2">
-        <p class="text-muted-foreground text-xs">
-          已选 {{ targets.length }} 个打开方式
+        <p class="text-muted-foreground text-caption">
+          已选 <span class="num">{{ targets.length }}</span> 个打开方式
         </p>
         <p
           v-if="targets.length === 1"
-          class="text-muted-foreground shrink-0 text-xs"
+          class="text-muted-foreground text-caption shrink-0"
         >
           至少保留一个打开方式
         </p>
@@ -298,7 +300,7 @@ const handleRemoveTarget = (key: string): void => {
         <li
           v-for="row in targetRows"
           :key="row.key"
-          class="flex items-center gap-2 rounded-md border px-2.5 py-1.5 text-xs"
+          class="border-border bg-card hover:bg-muted/40 text-caption flex items-center gap-2 rounded-md border px-2.5 py-1.5 transition-colors"
         >
           <AlertTriangle
             v-if="row.warn"
@@ -327,7 +329,7 @@ const handleRemoveTarget = (key: string): void => {
       </ul>
     </div>
 
-    <p v-if="targets.length === 0" class="text-destructive text-xs">
+    <p v-if="targets.length === 0" class="text-destructive text-caption">
       请至少添加一个打开方式
     </p>
   </div>

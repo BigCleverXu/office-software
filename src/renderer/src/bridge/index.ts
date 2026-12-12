@@ -12,7 +12,7 @@ import type {
 } from '@shared/market'
 import type { AppModuleId } from '@shared/navigation'
 import type { GoldApi, GoldState } from '@shared/gold'
-import type { WaterApi, WaterState, WaterSyncResult } from '@shared/water'
+import type { WaterApi, WaterState } from '@shared/water'
 import type {
   OpenDownloadedResult,
   ReleaseAsset,
@@ -82,6 +82,14 @@ import type {
   TaskRefreshScope,
   TaskState
 } from '@shared/tasks'
+import type {
+  ConvertApi,
+  ConvertJob,
+  ConvertState,
+  ConvertTargetCheck,
+  EngineCatalogEntry,
+  EngineInstallProgress
+} from '@shared/convert'
 
 /** 启动引导数据（由 Rust initialization_script 注入） */
 const bootstrap = window.__APP_BOOTSTRAP__ ?? {
@@ -92,7 +100,10 @@ const bootstrap = window.__APP_BOOTSTRAP__ ?? {
 }
 
 /** 调用 Tauri 命令；字符串错误统一转 Error，便于 composable 捕获 */
-async function call<T>(command: string, args?: Record<string, unknown>): Promise<T> {
+async function call<T>(
+  command: string,
+  args?: Record<string, unknown>
+): Promise<T> {
   try {
     return await invoke<T>(command, args)
   } catch (error) {
@@ -107,7 +118,10 @@ async function call<T>(command: string, args?: Record<string, unknown>): Promise
  * 订阅事件并返回同步取消函数。
  * listen 本身是异步的，若在完成前就取消，会在完成后立即解绑。
  */
-function subscribe<T>(event: string, callback: (payload: T) => void): () => void {
+function subscribe<T>(
+  event: string,
+  callback: (payload: T) => void
+): () => void {
   let unlisten: UnlistenFn | null = null
   let disposed = false
   void listen<T>(event, (payload) => {
@@ -132,7 +146,8 @@ function subscribe<T>(event: string, callback: (payload: T) => void): () => void
 const alarms: AlarmApi = {
   list: () => call('alarms_list'),
   create: (draft: AlarmDraft) => call('alarms_create', { draft }),
-  update: (id: string, draft: AlarmDraft) => call('alarms_update', { id, draft }),
+  update: (id: string, draft: AlarmDraft) =>
+    call('alarms_update', { id, draft }),
   remove: (id: string) => call('alarms_delete', { id }),
   toggle: (id: string, enabled: boolean) =>
     call('alarms_toggle', { id, enabled }),
@@ -168,9 +183,9 @@ const gold: GoldApi = {
 const water: WaterApi = {
   getState: () => call<WaterState>('water_get_state'),
   addCup: () => call<WaterState>('water_add_cup'),
-  setCupMl: (cupMl: number) => call<WaterState | null>('water_set_cup', { cupMl }),
-  removeLast: () => call<WaterState>('water_remove_last'),
-  syncCalendar: () => call<WaterSyncResult>('water_sync_calendar')
+  setCupMl: (cupMl: number) =>
+    call<WaterState | null>('water_set_cup', { cupMl }),
+  removeLast: () => call<WaterState>('water_remove_last')
 }
 
 const update: UpdateApi = {
@@ -180,8 +195,7 @@ const update: UpdateApi = {
   onAvailable: (callback) => subscribe('update:available', callback),
   download: (asset: ReleaseAsset) =>
     call<UpdateDownloadResult>('update_download', { asset }),
-  getDownloadState: () =>
-    call<UpdateDownloadSnapshot>('update_download_state'),
+  getDownloadState: () => call<UpdateDownloadSnapshot>('update_download_state'),
   onDownloadProgress: (callback) =>
     subscribe<UpdateDownloadProgress>('update:download-progress', callback),
   cancelDownload: () => call('update_cancel_download'),
@@ -211,8 +225,7 @@ const calendar: CalendarApi = {
     call<Countdown>('calendar_create_countdown', { draft }),
   updateCountdown: (id: string, draft: CountdownDraft) =>
     call<Countdown | null>('calendar_update_countdown', { id, draft }),
-  removeCountdown: (id: string) =>
-    call('calendar_remove_countdown', { id }),
+  removeCountdown: (id: string) => call('calendar_remove_countdown', { id }),
   getHolidays: (year: number) =>
     call<HolidayYear>('calendar_get_holidays', { year }),
   onCountdownsChanged: (callback) =>
@@ -265,8 +278,7 @@ const files: FileSearchApi = {
   search: (query: FileSearchQuery) =>
     call<FileSearchResult>('files_search', { query }),
   rescan: () => call<FileSearchState>('files_rescan'),
-  preview: (path: string) =>
-    call<FilePreviewResult>('files_preview', { path }),
+  preview: (path: string) => call<FilePreviewResult>('files_preview', { path }),
   open: (path: string) => call<FileActionResult>('files_open', { path }),
   reveal: (path: string) => call<FileActionResult>('files_reveal', { path }),
   serviceStatus: () => call<FileServiceStatus>('files_service_status'),
@@ -277,6 +289,36 @@ const files: FileSearchApi = {
     subscribe<FileScanProgress>('files:scan-progress', callback)
 }
 
+const convert: ConvertApi = {
+  getState: () => call<ConvertState>('convert_get_state'),
+  detectEngines: () => call<ConvertState>('convert_detect_engines'),
+  pickFiles: () => call<string[]>('convert_pick_files'),
+  pickOutputDir: () => call<string | null>('convert_pick_output_dir'),
+  enqueue: (paths: string[], targetFormat: string) =>
+    call<ConvertJob>('convert_enqueue', { paths, targetFormat }),
+  cancelItem: (jobId: string, itemId: string) =>
+    call<void>('convert_cancel_item', { jobId, itemId }),
+  clearFinished: () => call<ConvertState>('convert_clear_finished'),
+  openOutput: (path: string) => call<void>('convert_open_output', { path }),
+  revealOutput: (path: string) => call<void>('convert_reveal_output', { path }),
+  updateSettings: (patch) => call('convert_update_settings', { patch }),
+  engineCatalog: () => call<EngineCatalogEntry[]>('convert_engine_catalog'),
+  installEngine: (engineId: string) =>
+    call<void>('convert_engine_install', { engineId }),
+  cancelEngineInstall: (engineId: string) =>
+    call<void>('convert_engine_cancel_install', { engineId }),
+  uninstallEngine: (engineId: string) =>
+    call<void>('convert_engine_uninstall', { engineId }),
+  openEngineSource: (engineId: string) =>
+    call<void>('convert_open_engine_source', { engineId }),
+  checkTargets: (paths: string[]) =>
+    call<ConvertTargetCheck[]>('convert_check_targets', { paths }),
+  onChanged: (callback) => subscribe('convert:state-changed', callback),
+  onProgress: (callback) => subscribe('convert:item-progress', callback),
+  onEngineProgress: (callback) =>
+    subscribe<EngineInstallProgress>('convert:engine-progress', callback)
+}
+
 const quickSites: QuickSiteApi = {
   list: () => call<QuickSite[]>('quick_sites_list'),
   create: (draft: QuickSiteDraft) =>
@@ -284,8 +326,7 @@ const quickSites: QuickSiteApi = {
   update: (id: string, draft: QuickSiteDraft) =>
     call<QuickSiteSaveResult>('quick_sites_update', { id, draft }),
   remove: (id: string) => call('quick_sites_delete', { id }),
-  open: (id: string) =>
-    call<OpenQuickSiteResult>('quick_sites_open', { id }),
+  open: (id: string) => call<OpenQuickSiteResult>('quick_sites_open', { id }),
   listBrowsers: () => call<BrowserScanResult>('quick_sites_list_browsers'),
   onChanged: (callback) => subscribe('quick-sites:changed', callback),
   listGroups: () => call<QuickSiteGroup[]>('quick_site_groups_list'),
@@ -293,8 +334,7 @@ const quickSites: QuickSiteApi = {
     call<QuickSiteGroupSaveResult>('quick_site_groups_create', { draft }),
   updateGroup: (id: string, draft: QuickSiteGroupDraft) =>
     call<QuickSiteGroupSaveResult>('quick_site_groups_update', { id, draft }),
-  removeGroup: (id: string) =>
-    call('quick_site_groups_delete', { id }),
+  removeGroup: (id: string) => call('quick_site_groups_delete', { id }),
   openGroup: (id: string) =>
     call<OpenQuickSiteGroupResult>('quick_site_groups_open', { id }),
   onGroupsChanged: (callback) =>
@@ -336,6 +376,7 @@ export function installBridge(): void {
     news,
     weather,
     files,
+    convert,
     quickSites,
     devices,
     tasks

@@ -137,7 +137,9 @@ const resetState = (): void => {
 }
 
 /** 打开时的请求键：与缓存 key 一致，元数据变化才重新加载 */
-const requestKey = computed<string>(() => cacheKeyOf(props.path, props.entry ?? null))
+const requestKey = computed<string>(() =>
+  cacheKeyOf(props.path, props.entry ?? null)
+)
 
 const load = async (): Promise<void> => {
   const current = ++requestId
@@ -228,7 +230,9 @@ const handleReveal = async (): Promise<void> => {
           <span class="truncate" :title="path">{{ fileName }}</span>
           <Badge variant="secondary" class="shrink-0">{{ kindLabel }}</Badge>
         </DialogTitle>
-        <DialogDescription class="flex flex-col gap-0.5 text-xs">
+        <DialogDescription
+          class="text-muted-foreground text-caption flex flex-col gap-0.5"
+        >
           <span v-if="dirLabel" class="max-w-full truncate" :title="dirLabel">
             {{ dirLabel }}
           </span>
@@ -243,7 +247,7 @@ const handleReveal = async (): Promise<void> => {
       <div class="min-h-24">
         <div
           v-if="loading"
-          class="text-muted-foreground flex items-center justify-center gap-2 py-12 text-sm"
+          class="text-muted-foreground text-caption flex items-center justify-center gap-2 py-12"
         >
           <Loader2 class="size-4 animate-spin" aria-hidden="true" />
           正在加载预览…
@@ -251,22 +255,24 @@ const handleReveal = async (): Promise<void> => {
 
         <div v-else-if="error" class="empty-state py-12">
           <span class="empty-state-icon"><FileWarning class="size-6" /></span>
-          <p class="text-destructive text-sm">{{ errorText }}</p>
-          <p class="text-muted-foreground text-xs">可以尝试用默认程序打开</p>
+          <p class="text-destructive text-caption">{{ errorText }}</p>
+          <p class="text-muted-foreground text-caption">
+            可以尝试用默认程序打开
+          </p>
         </div>
 
         <template v-else-if="preview">
           <div v-if="isMediaPreview && mediaError" class="empty-state py-12">
             <span class="empty-state-icon"><FileWarning class="size-6" /></span>
-            <p class="text-destructive text-sm">无法加载预览内容</p>
-            <p class="text-muted-foreground text-xs">
+            <p class="text-destructive text-caption">无法加载预览内容</p>
+            <p class="text-muted-foreground text-caption">
               请使用默认程序打开该文件
             </p>
           </div>
 
           <div
             v-else-if="preview.type === 'image'"
-            class="bg-muted/40 flex items-center justify-center rounded-xl p-4"
+            class="bg-muted/40 flex items-center justify-center rounded-lg p-4"
           >
             <img
               :src="preview.url"
@@ -280,18 +286,19 @@ const handleReveal = async (): Promise<void> => {
           <div v-else-if="preview.type === 'text'" class="flex flex-col gap-2">
             <p
               v-if="preview.truncated"
-              class="text-muted-foreground bg-muted/40 rounded-md px-3 py-1.5 text-xs"
+              class="text-muted-foreground bg-muted/40 text-caption rounded-md px-3 py-1.5"
             >
               文件较大，仅展示前 200 KB
             </p>
             <pre
-              class="bg-muted/40 max-h-[60vh] overflow-auto rounded-xl p-3 font-mono text-xs break-all whitespace-pre-wrap select-text"
-              >{{ preview.content }}</pre>
+              class="bg-muted/40 text-caption max-h-[60vh] overflow-auto rounded-lg p-3 font-mono break-all whitespace-pre-wrap select-text"
+              >{{ preview.content }}</pre
+            >
           </div>
 
           <div
             v-else-if="preview.type === 'audio'"
-            class="bg-muted/40 rounded-xl p-4"
+            class="bg-muted/40 rounded-lg p-4"
           >
             <audio
               :src="preview.url"
@@ -305,12 +312,12 @@ const handleReveal = async (): Promise<void> => {
 
           <div
             v-else-if="preview.type === 'video'"
-            class="bg-muted/40 flex justify-center rounded-xl p-2"
+            class="bg-muted/40 flex justify-center rounded-lg p-2"
           >
             <video
               :src="preview.url"
               controls
-              class="max-h-[60vh] w-full rounded-lg bg-black"
+              class="max-h-[60vh] w-full rounded-md bg-foreground/5"
               @error="handleMediaError"
             >
               当前环境不支持视频播放
@@ -319,17 +326,15 @@ const handleReveal = async (): Promise<void> => {
 
           <div v-else class="empty-state py-12">
             <span class="empty-state-icon"><File class="size-6" /></span>
-            <p class="text-foreground text-sm font-semibold">
-              该类型暂不支持内嵌预览
-            </p>
-            <p class="text-muted-foreground text-xs">
+            <p class="text-foreground text-heading">该类型暂不支持内嵌预览</p>
+            <p class="text-muted-foreground text-caption">
               请使用默认程序打开该文件
             </p>
           </div>
         </template>
       </div>
 
-      <p v-if="hint" class="text-destructive text-xs">{{ hint }}</p>
+      <p v-if="hint" class="text-destructive text-caption">{{ hint }}</p>
 
       <DialogFooter>
         <Button variant="outline" @click="open = false">关闭</Button>

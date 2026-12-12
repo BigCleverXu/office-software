@@ -27,14 +27,17 @@ const selectRegion = (region: MarketRegion): void => {
 </script>
 
 <template>
-  <div class="bg-muted ring-foreground/5 inline-flex rounded-lg p-1 ring-1">
+  <div class="bg-muted inline-flex rounded-lg p-0.5">
     <Button
       v-for="option in REGION_OPTIONS"
       :key="option.value"
       size="sm"
-      class="transition-all duration-200"
-      :variant="region === option.value ? 'secondary' : 'ghost'"
-      :class="region === option.value ? 'shadow-soft' : ''"
+      variant="ghost"
+      :class="
+        region === option.value
+          ? 'bg-card text-foreground shadow-soft rounded-md'
+          : 'text-muted-foreground hover:bg-transparent hover:text-foreground'
+      "
       :aria-pressed="region === option.value"
       @click="selectRegion(option.value)"
     >

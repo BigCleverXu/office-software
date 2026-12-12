@@ -18,7 +18,7 @@ const forwardedProps = useForwardProps(delegatedProps)
   <AlertDialogTitle
     data-slot="alert-dialog-title"
     v-bind="forwardedProps"
-    :class="cn('text-base font-semibold', props.class)"
+    :class="cn('text-title', props.class)"
   >
     <slot />
   </AlertDialogTitle>

@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, nextTick, onUnmounted, ref, watch } from 'vue'
 import { usePreferredReducedMotion } from '@vueuse/core'
-import { CalendarPlus, Droplets, Loader2, Undo2 } from 'lucide-vue-next'
+import { Droplets, Undo2 } from 'lucide-vue-next'
 import {
   formatDrinkTime,
   formatWaterAmount,
@@ -17,8 +17,7 @@ import { Card, CardContent } from '@/components/ui/card'
 import { Input } from '@/components/ui/input'
 import { useWater } from '@/composables/useWater'
 
-const { state, error, todayKey, addCup, setCupMl, removeLast, syncCalendar } =
-  useWater()
+const { state, error, todayKey, addCup, setCupMl, removeLast } = useWater()
 
 const reducedMotion = usePreferredReducedMotion()
 const reduced = computed(() => reducedMotion.value === 'reduce')
@@ -31,11 +30,6 @@ const pouring = ref(false)
 const glassMessage = ref('')
 const glassMessageFailed = ref(false)
 
-/** 顶部同步结果提示 */
-const syncMessage = ref('')
-const syncFailed = ref(false)
-const syncing = ref(false)
-
 /** 单杯容量输入与行内校验提示 */
 const cupInput = ref(String(state.value.settings.cupMl))
 const cupError = ref('')
@@ -47,7 +41,6 @@ const todayCount = computed(() => state.value.todayCount)
 const todayTotalMl = computed(() => state.value.todayTotalMl)
 
 const INVALID_CUP_MESSAGE = `容量需为 ${MIN_CUP_ML} 到 ${MAX_CUP_ML} 之间的整数`
-const SYNC_FAIL_MESSAGE = '同步到应用日历失败，请稍后重试'
 const CUP_SAVE_FAIL_MESSAGE = '保存容量失败，请稍后重试'
 
 let messageTimer: number | null = null
@@ -183,30 +176,6 @@ const handleUndo = async (): Promise<void> => {
   glassMessage.value = ''
 }
 
-const handleSync = async (): Promise<void> => {
-  if (syncing.value) {
-    return
-  }
-  syncing.value = true
-  syncMessage.value = ''
-  syncFailed.value = false
-
-  const result = await syncCalendar()
-  syncing.value = false
-
-  if (!result) {
-    syncFailed.value = true
-    syncMessage.value = error.value || SYNC_FAIL_MESSAGE
-    return
-  }
-  if (!result.ok) {
-    syncFailed.value = true
-    syncMessage.value = result.message || SYNC_FAIL_MESSAGE
-    return
-  }
-  syncMessage.value = result.message
-}
-
 /** 保存成功后以状态为准同步输入框 */
 watch(cupMl, (value) => {
   cupInput.value = String(value)
@@ -218,8 +187,6 @@ watch(todayKey, () => {
   pouring.value = false
   glassMessage.value = ''
   glassMessageFailed.value = false
-  syncMessage.value = ''
-  syncFailed.value = false
   clearMessageTimer()
   clearPourTimer()
 })
@@ -234,49 +201,22 @@ onUnmounted(() => {
   <div class="flex h-full flex-col">
     <div class="min-h-0 flex-1 overflow-y-auto scroll-py-2">
       <div class="flex flex-col gap-4 px-6 py-4">
-        <div class="flex flex-wrap items-start justify-between gap-3">
-          <div class="flex min-w-0 flex-col gap-1">
-            <h1 class="text-sm font-semibold tracking-tight">喝水</h1>
-            <div class="flex flex-wrap items-baseline gap-2" aria-live="polite">
-              <span class="font-mono text-2xl font-semibold tabular-nums">
-                {{ todayCount }} 杯
-              </span>
-              <span
-                class="text-muted-foreground font-mono text-base tabular-nums"
-              >
-                {{ formatWaterAmount(todayTotalMl) }}
-              </span>
-            </div>
+        <div class="flex min-w-0 flex-col gap-1">
+          <h1 class="text-title">喝水</h1>
+          <div class="flex flex-wrap items-baseline gap-2" aria-live="polite">
+            <span class="num text-2xl font-semibold">
+              {{ todayCount }} 杯
+            </span>
+            <span class="text-muted-foreground num font-mono text-base">
+              {{ formatWaterAmount(todayTotalMl) }}
+            </span>
           </div>
-
-          <Button
-            size="sm"
-            :disabled="syncing"
-            aria-label="同步今日喝水记录到应用日历"
-            @click="handleSync"
-          >
-            <Loader2
-              v-if="syncing"
-              class="animate-spin motion-reduce:animate-none"
-              aria-hidden="true"
-            />
-            <CalendarPlus v-else aria-hidden="true" />
-            {{ syncing ? '同步中…' : '同步到应用日历' }}
-          </Button>
         </div>
-
-        <p
-          class="min-h-4 text-xs break-words"
-          :class="syncFailed ? 'text-destructive' : 'text-muted-foreground'"
-          aria-live="polite"
-        >
-          {{ syncMessage }}
-        </p>
 
         <div
           class="grid gap-4 xl:grid-cols-[minmax(0,0.85fr)_minmax(0,1.15fr)]"
         >
-          <Card class="shadow-soft min-w-0">
+          <Card class="min-w-0">
             <CardContent
               class="relative flex flex-col items-center gap-3 px-5 py-5"
             >
@@ -293,7 +233,7 @@ onUnmounted(() => {
 
               <p
                 v-if="glassMessage"
-                class="animate-fade-in pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-full border px-3 py-1 text-xs shadow-soft"
+                class="text-caption shadow-soft animate-fade-in pointer-events-none absolute top-3 left-1/2 -translate-x-1/2 rounded-full border px-3 py-1"
                 :class="
                   glassMessageFailed
                     ? 'border-destructive/30 bg-destructive/5 text-destructive'
@@ -304,7 +244,7 @@ onUnmounted(() => {
                 {{ glassMessage }}
               </p>
 
-              <p class="text-muted-foreground text-xs break-words">
+              <p class="text-muted-foreground text-caption num break-words">
                 今日累计 {{ todayCount }} 杯 ·
                 {{ formatWaterAmount(todayTotalMl) }}
               </p>
@@ -312,13 +252,13 @@ onUnmounted(() => {
           </Card>
 
           <div class="flex min-w-0 flex-col gap-4">
-            <Card class="shadow-soft min-w-0">
+            <Card class="min-w-0">
               <CardContent class="flex flex-col gap-3 px-5 py-4">
                 <div
                   class="flex flex-wrap items-baseline justify-between gap-2"
                 >
-                  <span class="text-sm font-medium">单杯容量</span>
-                  <span class="text-muted-foreground text-xs tabular-nums">
+                  <span class="text-heading">单杯容量</span>
+                  <span class="text-muted-foreground text-caption num">
                     当前 {{ cupMl }} ml
                   </span>
                 </div>
@@ -328,18 +268,18 @@ onUnmounted(() => {
                     v-for="preset in WATER_CUP_PRESETS"
                     :key="preset"
                     size="sm"
-                    :variant="cupMl === preset ? 'default' : 'outline'"
+                    variant="outline"
                     :class="
                       cupMl === preset
-                        ? 'bg-primary text-primary-foreground'
-                        : ''
+                        ? 'border-primary/30 bg-primary/10 text-primary hover:bg-primary/15 hover:text-primary'
+                        : 'border-border bg-card text-muted-foreground hover:bg-muted'
                     "
                     :aria-pressed="cupMl === preset"
                     :aria-label="`设置单杯容量为 ${preset} 毫升`"
                     :disabled="savingCup"
                     @click="selectPreset(preset)"
                   >
-                    {{ preset }}ml
+                    <span class="num">{{ preset }}ml</span>
                   </Button>
                 </div>
 
@@ -357,7 +297,7 @@ onUnmounted(() => {
                     :aria-invalid="cupError ? 'true' : undefined"
                     @input="cupError = ''"
                   />
-                  <span class="text-muted-foreground text-xs">ml</span>
+                  <span class="text-muted-foreground text-caption">ml</span>
                   <Button
                     type="submit"
                     size="sm"
@@ -369,24 +309,28 @@ onUnmounted(() => {
                   </Button>
                 </form>
 
-                <p v-if="cupError" class="text-destructive text-xs break-words">
+                <p
+                  v-if="cupError"
+                  class="text-destructive text-caption break-words"
+                >
                   {{ cupError }}
                 </p>
               </CardContent>
             </Card>
 
-            <Card class="shadow-soft min-w-0">
+            <Card class="min-w-0">
               <CardContent class="flex flex-col gap-3 px-5 py-4">
                 <div class="flex flex-wrap items-center justify-between gap-2">
                   <div class="flex min-w-0 items-baseline gap-2">
-                    <span class="text-sm font-medium">今日记录</span>
-                    <span class="text-muted-foreground text-xs tabular-nums">
+                    <span class="text-heading">今日记录</span>
+                    <span class="text-muted-foreground text-caption num">
                       {{ todayCount }} 杯
                     </span>
                   </div>
                   <Button
-                    variant="outline"
+                    variant="ghost"
                     size="sm"
+                    class="text-destructive hover:text-destructive"
                     :disabled="records.length === 0"
                     aria-label="撤销最后一杯饮水记录"
                     @click="handleUndo"
@@ -403,7 +347,7 @@ onUnmounted(() => {
                   <li
                     v-for="record in records"
                     :key="record.id"
-                    class="flex items-center justify-between gap-3 rounded-lg px-1 py-1.5 text-sm"
+                    class="hover:bg-muted/50 flex items-center justify-between gap-3 rounded-lg px-1 py-1.5 text-sm transition-colors"
                   >
                     <span class="flex min-w-0 items-center gap-2">
                       <span
@@ -411,12 +355,12 @@ onUnmounted(() => {
                       >
                         <Droplets class="size-3" aria-hidden="true" />
                       </span>
-                      <span class="font-mono tabular-nums">
+                      <span class="num font-mono">
                         {{ formatDrinkTime(record.drankAt) }}
                       </span>
                     </span>
                     <span
-                      class="text-muted-foreground shrink-0 font-mono text-xs tabular-nums"
+                      class="text-muted-foreground text-caption num shrink-0 font-mono"
                     >
                       {{ formatWaterAmount(record.amountMl) }}
                     </span>
@@ -427,7 +371,7 @@ onUnmounted(() => {
                   <span class="empty-state-icon">
                     <Droplets class="size-5" aria-hidden="true" />
                   </span>
-                  <p class="text-muted-foreground text-xs break-words">
+                  <p class="text-muted-foreground text-body break-words">
                     还没有记录，长按左侧水杯开始吧
                   </p>
                 </div>
@@ -439,9 +383,9 @@ onUnmounted(() => {
     </div>
 
     <footer
-      class="bg-muted/30 text-muted-foreground border-t px-6 py-2 text-xs break-words"
+      class="bg-muted/40 text-muted-foreground border-border text-caption border-t px-6 py-2 break-words"
     >
-      记录仅保存在本机数据库；同步后可在「日历」模块查看
+      记录仅保存在本机数据库；每次记录会自动同步到「日历」模块
     </footer>
   </div>
 </template>

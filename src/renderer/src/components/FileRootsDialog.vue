@@ -1,6 +1,12 @@
 <script setup lang="ts">
 import { computed, ref, watch } from 'vue'
-import { HardDrive, LoaderCircle, RefreshCw, ShieldAlert, ShieldCheck } from 'lucide-vue-next'
+import {
+  HardDrive,
+  LoaderCircle,
+  RefreshCw,
+  ShieldAlert,
+  ShieldCheck
+} from 'lucide-vue-next'
 import { Button } from '@/components/ui/button'
 import {
   Dialog,
@@ -109,21 +115,26 @@ const handleUninstall = () =>
       </DialogHeader>
 
       <div class="flex flex-col gap-3 py-1">
-        <section class="bg-muted/30 rounded-lg border border-border/70 px-3 py-2">
+        <section
+          class="bg-muted/40 border-border/70 rounded-lg border px-3 py-2"
+        >
           <div class="mb-1 flex items-center justify-between">
-            <span class="text-xs font-medium">索引范围</span>
-            <span class="text-muted-foreground text-xs">
+            <span class="text-micro text-muted-foreground">索引范围</span>
+            <span class="text-muted-foreground text-caption num">
               {{ state.roots.length }} 个本地磁盘
             </span>
           </div>
-          <div v-if="state.roots.length === 0" class="text-muted-foreground text-xs">
+          <div
+            v-if="state.roots.length === 0"
+            class="text-muted-foreground text-caption"
+          >
             未检测到可索引的本地磁盘
           </div>
           <ul v-else class="flex flex-col gap-1">
             <li
               v-for="root in state.roots"
               :key="root"
-              class="text-muted-foreground flex items-center gap-1.5 text-xs"
+              class="text-muted-foreground border-border/70 text-caption flex items-center gap-1.5 border-b py-1 last:border-b-0"
             >
               <HardDrive class="size-3.5 shrink-0" aria-hidden="true" />
               <span class="truncate" :title="root">{{ root }}</span>
@@ -131,22 +142,32 @@ const handleUninstall = () =>
           </ul>
         </section>
 
-        <section class="bg-muted/30 rounded-lg border border-border/70 px-3 py-2">
+        <section
+          class="bg-muted/40 border-border/70 rounded-lg border px-3 py-2"
+        >
           <div class="flex items-center justify-between gap-2">
             <div class="flex min-w-0 items-center gap-1.5">
               <ShieldCheck
                 v-if="state.engine === 'ntfs'"
-                class="size-4 shrink-0 text-emerald-600"
+                class="text-success size-4 shrink-0"
                 aria-hidden="true"
               />
-              <ShieldAlert v-else class="text-muted-foreground size-4 shrink-0" aria-hidden="true" />
-              <span class="text-xs font-medium">{{ engineLabel }}</span>
+              <ShieldAlert
+                v-else
+                class="text-muted-foreground size-4 shrink-0"
+                aria-hidden="true"
+              />
+              <span class="text-micro text-muted-foreground">{{
+                engineLabel
+              }}</span>
             </div>
-            <span class="text-muted-foreground shrink-0 text-xs">
+            <span class="text-muted-foreground text-caption shrink-0">
               {{ state.scanning ? '扫描中' : '已就绪' }}
             </span>
           </div>
-          <p class="text-muted-foreground mt-1 text-[11px]">{{ engineHint }}</p>
+          <p class="text-muted-foreground text-caption mt-1">
+            {{ engineHint }}
+          </p>
 
           <div v-if="state.scanning" class="mt-2 flex flex-col gap-1">
             <Progress
@@ -154,19 +175,31 @@ const handleUninstall = () =>
               class="h-1.5"
               :class="{ 'animate-pulse': scanPercent === 0 }"
             />
-            <div class="text-muted-foreground flex items-center gap-1.5 text-xs">
-              <LoaderCircle class="size-3 shrink-0 animate-spin motion-reduce:animate-none" />
-              <span class="shrink-0">{{ scanPhaseLabel }} · {{ scanSummary }}</span>
-              <span class="min-w-0 flex-1 truncate" :title="state.scanCurrentDir">
+            <div
+              class="text-muted-foreground text-caption flex items-center gap-1.5"
+            >
+              <LoaderCircle
+                class="size-3 shrink-0 animate-spin motion-reduce:animate-none"
+              />
+              <span class="num shrink-0"
+                >{{ scanPhaseLabel }} · {{ scanSummary }}</span
+              >
+              <span
+                class="min-w-0 flex-1 truncate"
+                :title="state.scanCurrentDir"
+              >
                 {{ state.scanCurrentDir }}
               </span>
             </div>
           </div>
 
-          <p v-if="state.scanError" class="text-destructive mt-2 text-xs">
+          <p v-if="state.scanError" class="text-destructive text-caption mt-2">
             {{ state.scanError }}
           </p>
-          <p v-if="state.serviceError" class="text-muted-foreground mt-1 text-xs">
+          <p
+            v-if="state.serviceError"
+            class="text-muted-foreground text-caption mt-1"
+          >
             {{ state.serviceError }}
           </p>
 
@@ -191,7 +224,7 @@ const handleUninstall = () =>
           </div>
         </section>
 
-        <p v-if="hint" class="text-destructive text-xs">{{ hint }}</p>
+        <p v-if="hint" class="text-destructive text-caption">{{ hint }}</p>
       </div>
 
       <DialogFooter>

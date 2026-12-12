@@ -111,11 +111,14 @@ const updatedText = computed(() => {
   }
 })
 
-const statusTone = computed(() =>
-  paused.value
-    ? 'text-muted-foreground'
+const statusTone = computed(() => {
+  if (paused.value) {
+    return 'text-muted-foreground'
+  }
+  return snapshot.value.status === 'partial'
+    ? 'text-warning'
     : TASK_STATUS_COLORS[snapshot.value.status]
-)
+})
 
 /** 告警条可关闭，但顶部状态行始终保留「部分可用」提示 */
 const warningsDismissed = ref(false)
@@ -148,8 +151,7 @@ const showSkeleton = computed(
 )
 
 const hasTaskData = computed(
-  () =>
-    snapshot.value.metrics !== null || snapshot.value.processes.length > 0
+  () => snapshot.value.metrics !== null || snapshot.value.processes.length > 0
 )
 
 const showFailedEmpty = computed(
@@ -169,7 +171,7 @@ const FOOTER_TEXT = `数据来源：系统进程与性能接口，每 ${TASK_REF
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex min-w-0 items-center gap-2">
             <h1 class="text-sm font-semibold tracking-tight">任务</h1>
-            <span class="truncate text-xs" :class="statusTone">
+            <span class="text-caption truncate" :class="statusTone">
               {{ updatedText }}
             </span>
           </div>
@@ -234,7 +236,7 @@ const FOOTER_TEXT = `数据来源：系统进程与性能接口，每 ${TASK_REF
         <template v-else>
           <div
             v-if="showWarnings"
-            class="flex flex-wrap items-start gap-2 rounded-xl border border-amber-500/30 bg-amber-500/5 px-4 py-2 text-xs text-amber-700 dark:text-amber-300"
+            class="border-warning/30 bg-warning/10 text-warning text-caption flex flex-wrap items-start gap-2 rounded-xl border px-4 py-2"
           >
             <AlertCircle class="mt-0.5 size-3.5 shrink-0" aria-hidden="true" />
             <div class="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -262,7 +264,7 @@ const FOOTER_TEXT = `数据来源：系统进程与性能接口，每 ${TASK_REF
 
           <div
             v-if="lastError"
-            class="border-destructive/30 bg-destructive/5 text-destructive flex items-center justify-between gap-2 rounded-xl border px-4 py-2 text-xs"
+            class="border-destructive/30 bg-destructive/10 text-destructive text-caption flex items-center justify-between gap-2 rounded-xl border px-4 py-2"
           >
             <span class="flex min-w-0 items-center gap-2">
               <AlertCircle class="size-3.5 shrink-0" aria-hidden="true" />
@@ -301,7 +303,7 @@ const FOOTER_TEXT = `数据来源：系统进程与性能接口，每 ${TASK_REF
             <MonitorOff class="size-6" aria-hidden="true" />
           </span>
           <p class="text-sm">任务信息读取失败</p>
-          <p class="text-xs">请检查系统权限后重新刷新</p>
+          <p class="text-caption">请检查系统权限后重新刷新</p>
           <Button
             variant="outline"
             size="sm"
@@ -329,7 +331,9 @@ const FOOTER_TEXT = `数据来源：系统进程与性能接口，每 ${TASK_REF
       </div>
     </div>
 
-    <footer class="bg-muted/30 text-muted-foreground border-t px-6 py-2 text-xs">
+    <footer
+      class="bg-muted/40 border-border text-caption text-muted-foreground border-t px-6 py-2"
+    >
       {{ FOOTER_TEXT }}
     </footer>
   </div>

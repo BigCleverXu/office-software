@@ -149,8 +149,10 @@ const handleGroupSubmit = async (draft: QuickSiteGroupDraft): Promise<void> => {
   <div class="shrink-0 px-6 pt-5">
     <div class="flex items-center justify-between gap-3">
       <div class="flex items-center gap-2">
-        <h2 class="text-sm font-semibold">编组</h2>
-        <span class="text-muted-foreground text-xs">
+        <h2 class="text-micro text-muted-foreground">编组</h2>
+        <span
+          class="bg-secondary text-secondary-foreground text-micro num rounded-full px-2 py-0.5"
+        >
           {{ groups.length }} 个编组
         </span>
       </div>
@@ -178,7 +180,7 @@ const handleGroupSubmit = async (draft: QuickSiteGroupDraft): Promise<void> => {
 
     <div
       v-else
-      class="mt-3 flex items-center gap-3 rounded-xl border border-dashed px-3.5 py-3"
+      class="bg-muted/40 border-border mt-3 flex items-center gap-3 rounded-lg border border-dashed px-3.5 py-3"
     >
       <span
         class="bg-muted text-muted-foreground flex size-8 shrink-0 items-center justify-center rounded-lg"
@@ -186,7 +188,7 @@ const handleGroupSubmit = async (draft: QuickSiteGroupDraft): Promise<void> => {
       >
         <Layers class="size-4" />
       </span>
-      <p class="text-muted-foreground min-w-0 flex-1 text-xs">
+      <p class="text-muted-foreground text-caption min-w-0 flex-1">
         把常一起打开的网站编成一组，一次点开全部
       </p>
     </div>
@@ -196,12 +198,12 @@ const handleGroupSubmit = async (draft: QuickSiteGroupDraft): Promise<void> => {
       class="pointer-events-none fixed bottom-6 left-1/2 z-50 -translate-x-1/2"
     >
       <div
-        class="bg-popover text-popover-foreground ring-foreground/10 flex items-center gap-2 rounded-lg px-3.5 py-2 text-sm shadow-lg ring-1"
+        class="bg-popover text-popover-foreground border-border shadow-overlay flex items-center gap-2 rounded-lg border px-3.5 py-2 text-sm"
         :role="toast.kind === 'error' ? 'alert' : 'status'"
       >
         <CheckCircle2
           v-if="toast.kind === 'success'"
-          class="size-4 shrink-0 text-emerald-600"
+          class="text-success size-4 shrink-0"
           aria-hidden="true"
         />
         <AlertCircle

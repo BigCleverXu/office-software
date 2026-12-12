@@ -136,10 +136,12 @@ const handleSubmit = (): void => {
             spellcheck="false"
             :aria-invalid="urlError !== ''"
           />
-          <p v-if="urlError" class="text-destructive text-xs">{{ urlError }}</p>
+          <p v-if="urlError" class="text-destructive text-caption">
+            {{ urlError }}
+          </p>
           <p
             v-else-if="url.trim() !== '' && normalizedUrl !== ''"
-            class="text-muted-foreground text-xs break-all"
+            class="text-muted-foreground text-caption break-all"
           >
             将保存为 {{ normalizedUrl }}
           </p>
@@ -152,7 +154,7 @@ const handleSubmit = (): void => {
           @rescan="emit('rescan')"
         />
 
-        <p v-if="error" class="text-destructive text-sm">{{ error }}</p>
+        <p v-if="error" class="text-destructive text-caption">{{ error }}</p>
       </div>
 
       <DialogFooter class="shrink-0">

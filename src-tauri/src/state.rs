@@ -2,6 +2,7 @@ use crate::db::Db;
 use crate::models::{interval_ms, now_ms};
 use crate::modules::alarms::{fire_key, should_fire, AlarmStore};
 use crate::modules::calendar::{CalendarEventStore, CountdownStore, HolidayService};
+use crate::modules::convert::service::ConvertService;
 use crate::modules::devices::DeviceService;
 use crate::modules::files::FileService;
 use crate::modules::gold::GoldService;
@@ -36,6 +37,7 @@ pub struct AppState {
     pub weather: Arc<WeatherService>,
     pub news: NewsStore,
     pub files: Arc<FileService>,
+    pub convert: Arc<ConvertService>,
     pub sites: QuickSiteStore,
     pub site_groups: QuickSiteGroupStore,
     pub devices: Arc<DeviceService>,

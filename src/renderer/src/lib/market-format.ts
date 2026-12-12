@@ -23,10 +23,10 @@ export {
 export function toneClass(value: number | null): string {
   const direction = directionOf(value)
   if (direction > 0) {
-    return 'text-red-500'
+    return 'text-up'
   }
   if (direction < 0) {
-    return 'text-green-600'
+    return 'text-down'
   }
   return 'text-muted-foreground'
 }

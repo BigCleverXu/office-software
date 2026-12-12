@@ -28,14 +28,14 @@ const percent = computed(() => {
     v-bind="delegatedProps"
     :class="
       cn(
-        'bg-primary/20 relative h-2 w-full overflow-hidden rounded-full',
+        'bg-muted relative h-2 w-full overflow-hidden rounded-full',
         props.class
       )
     "
   >
     <ProgressIndicator
       data-slot="progress-indicator"
-      class="bg-primary h-full w-full flex-1 transition-all"
+      class="bg-primary h-full w-full flex-1 rounded-full transition-all"
       :style="`transform: translateX(-${100 - percent}%)`"
     />
   </ProgressRoot>

@@ -92,32 +92,38 @@ const unavailableText = computed(() =>
 const unavailableTone = computed(() => {
   const type = props.peripheral.connection.type
   return type === 'bluetooth' || type === 'wireless_24g'
-    ? 'text-amber-600 dark:text-amber-400'
+    ? 'text-warning'
     : 'text-muted-foreground'
 })
 
 /** 电量来自上一轮缓存时，在不干扰主信息的位置补充提示 */
 const stale = computed(() => hasPercent.value && battery.value?.stale === true)
 
-/** 百分比文字颜色：严重不足用危险色，偏低用琥珀色 */
+/** 百分比文字颜色：严重不足 / 偏低用危险色，一般用警告色，充足用成功色 */
 const percentTone = computed(() => {
   switch (tier.value) {
     case 'critical':
-      return 'text-destructive'
     case 'low':
-      return 'text-amber-600 dark:text-amber-400'
+      return 'text-destructive'
+    case 'medium':
+      return 'text-warning'
+    case 'high':
+      return 'text-success'
     default:
       return 'text-foreground'
   }
 })
 
-/** 进度条颜色：覆盖 Progress 默认的 primary 指示条 */
+/** 进度条颜色：与百分比文字同一套语义色，覆盖 Progress 默认的 primary 指示条 */
 const barClass = computed(() => {
   switch (tier.value) {
     case 'critical':
-      return '[&>[data-slot=progress-indicator]]:bg-destructive'
     case 'low':
-      return '[&>[data-slot=progress-indicator]]:bg-amber-500'
+      return '[&>[data-slot=progress-indicator]]:bg-destructive'
+    case 'medium':
+      return '[&>[data-slot=progress-indicator]]:bg-warning'
+    case 'high':
+      return '[&>[data-slot=progress-indicator]]:bg-success'
     default:
       return ''
   }
@@ -127,9 +133,10 @@ const barClass = computed(() => {
 const hintTone = computed(() => {
   switch (tier.value) {
     case 'critical':
+    case 'low':
       return 'text-destructive'
     default:
-      return 'text-amber-600 dark:text-amber-400'
+      return 'text-muted-foreground'
   }
 })
 </script>
@@ -139,22 +146,19 @@ const hintTone = computed(() => {
     <CardContent class="flex flex-col gap-3 px-5 py-4">
       <div class="flex min-w-0 items-center gap-3">
         <span
-          class="bg-muted text-muted-foreground flex size-9 shrink-0 items-center justify-center rounded-xl"
+          class="bg-muted text-muted-foreground flex size-9 shrink-0 items-center justify-center rounded-lg"
         >
           <component :is="icon" class="size-4" aria-hidden="true" />
         </span>
 
         <div class="flex min-w-0 flex-1 items-center gap-2">
-          <span
-            class="min-w-0 truncate text-sm font-medium"
-            :title="displayName"
-          >
+          <span class="text-heading min-w-0 truncate" :title="displayName">
             {{ displayName }}
           </span>
           <Badge
             v-if="connectionBadge"
-            variant="outline"
-            class="text-muted-foreground h-4 shrink-0 border-border/60 bg-muted/40 px-1.5 text-[10px] font-normal leading-none"
+            variant="secondary"
+            class="text-micro h-4 shrink-0 leading-none"
           >
             {{ connectionBadge }}
           </Badge>
@@ -163,15 +167,12 @@ const hintTone = computed(() => {
         <div v-if="hasPercent" class="flex shrink-0 items-center gap-2">
           <span
             v-if="charging"
-            class="text-muted-foreground flex items-center gap-1 text-xs"
+            class="text-muted-foreground text-caption flex items-center gap-1"
           >
             <BatteryCharging class="size-3.5" aria-hidden="true" />
             充电中
           </span>
-          <span
-            class="font-mono text-xl font-semibold tabular-nums"
-            :class="percentTone"
-          >
+          <span class="num text-xl font-semibold" :class="percentTone">
             {{ percentText }}
           </span>
         </div>
@@ -189,12 +190,12 @@ const hintTone = computed(() => {
           v-if="showHint || stale"
           class="flex flex-wrap items-center justify-between gap-2"
         >
-          <span v-if="showHint" class="text-xs" :class="hintTone">
+          <span v-if="showHint" class="text-caption" :class="hintTone">
             {{ hint }}
           </span>
           <span
             v-if="stale"
-            class="text-muted-foreground text-[11px]"
+            class="text-muted-foreground text-micro"
             title="电量来自上次读取的缓存值"
           >
             上次读取
@@ -202,7 +203,7 @@ const hintTone = computed(() => {
         </div>
       </template>
 
-      <span v-else class="text-xs" :class="unavailableTone">
+      <span v-else class="text-caption" :class="unavailableTone">
         {{ unavailableText }}
       </span>
     </CardContent>

@@ -147,13 +147,13 @@ function statusClass(date: string): string {
           </SelectItem>
         </SelectContent>
       </Select>
-      <span class="text-muted-foreground text-xs">
+      <span class="text-muted-foreground text-caption">
         选择年份后自动更新节日状态
       </span>
     </div>
 
     <div
-      class="bg-card shadow-soft rounded-2xl border border-border/70 px-4 py-5 sm:px-6"
+      class="bg-card shadow-soft border-border rounded-lg border px-4 py-5 sm:px-6"
     >
       <ol
         v-if="groups.length > 0"
@@ -165,12 +165,14 @@ function statusClass(date: string): string {
             aria-hidden="true"
           />
           <div class="flex items-baseline gap-2">
-            <span class="text-4xl leading-none font-semibold tracking-tight">
+            <span
+              class="num text-4xl leading-none font-semibold tracking-tight"
+            >
               {{ group.month }}
             </span>
-            <span class="text-muted-foreground text-xs">月</span>
+            <span class="text-muted-foreground text-caption">月</span>
             <span
-              class="text-muted-foreground/40 ml-2 text-2xl font-semibold select-none"
+              class="text-muted-foreground/40 num ml-2 text-2xl font-semibold select-none"
             >
               {{ group.abbr }}
             </span>
@@ -182,15 +184,15 @@ function statusClass(date: string): string {
             <li
               v-for="item in group.items"
               :key="`${item.date}-${item.name}`"
-              class="flex flex-wrap items-baseline gap-x-2 text-sm"
+              class="hover:bg-muted/50 flex flex-wrap items-baseline gap-x-2 rounded-md text-sm transition-colors"
             >
               <span class="text-foreground">
                 {{ item.name }}
               </span>
-              <span class="text-muted-foreground text-xs">
+              <span class="text-muted-foreground text-caption num">
                 {{ metaLabel(item) }}
               </span>
-              <span class="text-xs" :class="statusClass(item.date)">
+              <span class="text-caption num" :class="statusClass(item.date)">
                 {{ statusLabel(item.date) }}
               </span>
             </li>

@@ -1,5 +1,6 @@
 use crate::db::Db;
 use crate::models::*;
+use crate::modules::calendar::CalendarEventStore;
 use crate::state::AppState;
 use std::sync::Arc;
 use tauri::{AppHandle, Emitter, State};
@@ -162,16 +163,51 @@ fn build_state(store: &WaterStore, at: i64) -> WaterState {
     }
 }
 
-#[tauri::command]
-pub fn water_get_state(state: State<'_, AppState>) -> WaterState {
-    build_state(&state.water, now_ms())
+/// 将饮水记录写入日历并标记已同步，返回新建事件数量
+fn sync_records(
+    water: &WaterStore,
+    events: &CalendarEventStore,
+    records: &[WaterRecord],
+    now: i64,
+) -> i64 {
+    if records.is_empty() {
+        return 0;
+    }
+    let created = events.upsert_water_records(records);
+    let ids: Vec<String> = records.iter().map(|record| record.id.clone()).collect();
+    water.mark_synced(&ids, now);
+    created
+}
+
+/// 补齐今日尚未同步的历史记录，返回新建事件数量
+fn backfill_today(water: &WaterStore, events: &CalendarEventStore, now: i64) -> i64 {
+    let (from, to) = local_day_range(now);
+    let pending: Vec<WaterRecord> = water
+        .list_records(from, to)
+        .into_iter()
+        .filter(|record| record.synced_at.is_none())
+        .collect();
+    sync_records(water, events, &pending, now)
 }
 
 #[tauri::command]
-pub fn water_add_cup(state: State<'_, AppState>) -> WaterState {
+pub fn water_get_state(app: AppHandle, state: State<'_, AppState>) -> WaterState {
+    let now = now_ms();
+    if backfill_today(&state.water, &state.events, now) > 0 {
+        let _ = app.emit("calendar:events:changed", ());
+    }
+    build_state(&state.water, now)
+}
+
+#[tauri::command]
+pub fn water_add_cup(app: AppHandle, state: State<'_, AppState>) -> WaterState {
+    let now = now_ms();
     let cup_ml = state.water.get_settings().cup_ml;
-    state.water.add_cup(cup_ml, now_ms());
-    build_state(&state.water, now_ms())
+    if let Some(record) = state.water.add_cup(cup_ml, now) {
+        sync_records(&state.water, &state.events, &[record], now);
+        let _ = app.emit("calendar:events:changed", ());
+    }
+    build_state(&state.water, now)
 }
 
 #[tauri::command]
@@ -182,36 +218,93 @@ pub fn water_set_cup(state: State<'_, AppState>, cup_ml: i64) -> Option<WaterSta
 
 #[tauri::command]
 pub fn water_remove_last(app: AppHandle, state: State<'_, AppState>) -> WaterState {
-    if let Some(removed) = state.water.remove_last(now_ms()) {
+    let now = now_ms();
+    if let Some(removed) = state.water.remove_last(now) {
         state.events.remove_by_source_ids(&[removed.id]);
         let _ = app.emit("calendar:events:changed", ());
     }
-    build_state(&state.water, now_ms())
+    build_state(&state.water, now)
 }
 
-#[tauri::command]
-pub fn water_sync_calendar(app: AppHandle, state: State<'_, AppState>) -> WaterSyncResult {
-    let now = now_ms();
-    let (from, to) = local_day_range(now);
-    let records = state.water.list_records(from, to);
-    if records.is_empty() {
-        return WaterSyncResult {
-            ok: true,
-            event_count: 0,
-            message: "今日没有可同步的记录".to_string(),
-        };
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn setup() -> (WaterStore, CalendarEventStore) {
+        let db = Arc::new(Db::open_in_memory().unwrap());
+        (WaterStore::new(db.clone()), CalendarEventStore::new(db))
     }
-    let created = state.events.upsert_water_records(&records);
-    let ids: Vec<String> = records.iter().map(|record| record.id.clone()).collect();
-    state.water.mark_synced(&ids, now);
-    let _ = app.emit("calendar:events:changed", ());
-    WaterSyncResult {
-        ok: true,
-        event_count: created,
-        message: if created > 0 {
-            format!("已同步 {created} 条记录到应用日历")
-        } else {
-            "今日记录已同步到应用日历".to_string()
-        },
+
+    fn today_events(events: &CalendarEventStore, now: i64) -> Vec<CalendarEvent> {
+        let date = local_date_of(now);
+        events.list_by_range(&date, &date)
+    }
+
+    #[test]
+    fn add_cup_syncs_event_and_marks_record() {
+        let (water, events) = setup();
+        let now = now_ms();
+        let record = water.add_cup(500, now).unwrap();
+        assert_eq!(
+            sync_records(&water, &events, std::slice::from_ref(&record), now),
+            1
+        );
+
+        let list = today_events(&events, now);
+        assert_eq!(list.len(), 1);
+        assert_eq!(list[0].source, "water");
+        assert_eq!(list[0].source_id, record.id);
+        assert_eq!(list[0].amount_ml, 500);
+
+        let (from, to) = local_day_range(now);
+        let records = water.list_records(from, to);
+        assert_eq!(records.len(), 1);
+        assert!(records[0].synced_at.is_some());
+
+        // 重复同步不会产生重复事件
+        assert_eq!(
+            sync_records(&water, &events, std::slice::from_ref(&record), now),
+            0
+        );
+        assert_eq!(today_events(&events, now).len(), 1);
+    }
+
+    #[test]
+    fn backfill_syncs_unsynced_records_once() {
+        let (water, events) = setup();
+        let now = now_ms();
+        water.add_cup(500, now).unwrap();
+        water.add_cup(300, now).unwrap();
+        assert!(today_events(&events, now).is_empty());
+
+        assert_eq!(backfill_today(&water, &events, now), 2);
+        assert_eq!(today_events(&events, now).len(), 2);
+
+        let (from, to) = local_day_range(now);
+        assert!(water
+            .list_records(from, to)
+            .iter()
+            .all(|record| record.synced_at.is_some()));
+
+        // 第二次调用不再新增
+        assert_eq!(backfill_today(&water, &events, now), 0);
+        assert_eq!(today_events(&events, now).len(), 2);
+    }
+
+    #[test]
+    fn remove_last_deletes_calendar_event() {
+        let (water, events) = setup();
+        let now = now_ms();
+        let record = water.add_cup(500, now).unwrap();
+        sync_records(&water, &events, std::slice::from_ref(&record), now);
+        assert_eq!(today_events(&events, now).len(), 1);
+
+        let removed = water.remove_last(now).unwrap();
+        assert_eq!(removed.id, record.id);
+        events.remove_by_source_ids(&[removed.id]);
+
+        assert!(today_events(&events, now).is_empty());
+        let (from, to) = local_day_range(now);
+        assert!(water.list_records(from, to).is_empty());
     }
 }

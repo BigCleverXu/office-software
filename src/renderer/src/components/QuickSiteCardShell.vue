@@ -47,7 +47,7 @@ const handleKeydown = (event: KeyboardEvent): void => {
     role="button"
     :tabindex="opening ? -1 : 0"
     :aria-busy="opening"
-    class="group relative flex flex-col gap-3 rounded-xl border bg-card p-3.5 transition-colors hover:border-foreground/20 hover:bg-accent/30 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
+    class="group bg-card border-border shadow-soft hover:border-primary/25 hover:shadow-lift card-interactive relative flex flex-col gap-3 rounded-lg border p-3.5 focus-visible:ring-2 focus-visible:ring-ring focus-visible:outline-none"
     :class="{ 'cursor-pointer': !opening, 'cursor-default': opening }"
     @click="handleOpen"
     @keydown="handleKeydown"

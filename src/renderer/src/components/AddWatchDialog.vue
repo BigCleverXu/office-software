@@ -187,7 +187,7 @@ const handleSubmit = async (): Promise<void> => {
             @keydown.enter="handleSubmit"
           />
         </div>
-        <p v-if="error" class="text-destructive text-sm">{{ error }}</p>
+        <p v-if="error" class="text-destructive text-caption">{{ error }}</p>
       </div>
 
       <DialogFooter>

@@ -1,6 +1,6 @@
 [package]
 name = "reminder-app"
-version = "3.0.4"
+version = "3.1.0"
 description = "桌面端效率工具（Rust + Tauri 2）"
 authors = ["BigCleverXu"]
 edition = "2021"
@@ -23,6 +23,7 @@ tauri-plugin-single-instance = "2"
 
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
+image = { version = "0.25", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "tiff", "ico"] }
 rightkit-app-icon = "=0.1.1"
 anyhow = "1"
 thiserror = "2"
@@ -45,6 +46,10 @@ tracing = "0.1"
 notify = "6"
 zstd = "0.13"
 bincode = "1"
+sha2 = "0.10"
+tar = "0.4"
+lzma-rs = "0.3"
+sevenz-rust = "0.6"
 sysinfo = { version = "0.40", default-features = false, features = ["system", "disk", "network", "gpu", "user"] }
 os_info = "3"
 hidapi = { version = "2", features = ["macos-shared-device"] }

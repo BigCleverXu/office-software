@@ -14,6 +14,8 @@ const OPERATION_EXPORT: &str = "export";
 const OPERATION_IMPORT: &str = "import";
 /// 一次性迁移标记：存在即表示已为老用户补充过 tasks 模块。
 const TASKS_MODULE_MIGRATION_KEY: &str = "tasks_module_introduced";
+/// 一次性迁移标记：存在即表示已为老用户补充过 convert 模块。
+const CONVERT_MODULE_MIGRATION_KEY: &str = "convert_module_migration";
 
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -88,25 +90,35 @@ impl SettingsStore {
                 None => AppSettings::default(),
             };
         self.ensure_tasks_module(&mut settings);
+        self.ensure_convert_module(&mut settings);
         settings
     }
 
     /// 一次性为升级用户补充 `tasks` 模块：写入迁移标记后不再强制显示，
     /// 尊重用户主动隐藏的选择。
     fn ensure_tasks_module(&self, settings: &mut AppSettings) {
-        if self.db.read_setting(TASKS_MODULE_MIGRATION_KEY).is_some() {
+        self.ensure_module(settings, "tasks", TASKS_MODULE_MIGRATION_KEY);
+    }
+
+    /// 一次性为升级用户补充 `convert` 模块，规则与 `tasks` 一致。
+    fn ensure_convert_module(&self, settings: &mut AppSettings) {
+        self.ensure_module(settings, "convert", CONVERT_MODULE_MIGRATION_KEY);
+    }
+
+    fn ensure_module(&self, settings: &mut AppSettings, module_id: &str, migration_key: &str) {
+        if self.db.read_setting(migration_key).is_some() {
             return;
         }
         let mut modules = settings.visible_modules.clone();
-        if !modules.iter().any(|id| id == "tasks") {
-            modules.push("tasks".to_string());
+        if !modules.iter().any(|id| id == module_id) {
+            modules.push(module_id.to_string());
         }
         settings.visible_modules = normalize_visible_modules(&serde_json::json!(modules));
         let Ok(text) = serde_json::to_string(settings) else {
             return;
         };
         if self.db.write_setting("app", &text).is_ok() {
-            let _ = self.db.write_setting(TASKS_MODULE_MIGRATION_KEY, "1");
+            let _ = self.db.write_setting(migration_key, "1");
         }
     }
 
@@ -524,5 +536,34 @@ mod tests {
         let hidden = store.update(&serde_json::json!({"visibleModules": ["alarms"]}));
         assert!(!hidden.visible_modules.iter().any(|id| id == "tasks"));
         assert!(!store.get().visible_modules.iter().any(|id| id == "tasks"));
+    }
+
+    #[test]
+    fn convert_module_migration_runs_only_once() {
+        let store = SettingsStore::new(Arc::new(Db::open_in_memory().unwrap()));
+        store
+            .db
+            .write_setting(
+                "app",
+                &serde_json::json!({
+                    "theme": "light",
+                    "visibleModules": ["alarms", "files"]
+                })
+                .to_string(),
+            )
+            .unwrap();
+
+        // 旧设置缺少 convert 时，一次性补入并写入迁移标记。
+        let migrated = store.get();
+        assert!(migrated.visible_modules.iter().any(|id| id == "convert"));
+        assert!(store
+            .db
+            .read_setting(CONVERT_MODULE_MIGRATION_KEY)
+            .is_some());
+
+        // 用户主动隐藏 convert 后，迁移不得再次强制显示。
+        let hidden = store.update(&serde_json::json!({"visibleModules": ["alarms"]}));
+        assert!(!hidden.visible_modules.iter().any(|id| id == "convert"));
+        assert!(!store.get().visible_modules.iter().any(|id| id == "convert"));
     }
 }

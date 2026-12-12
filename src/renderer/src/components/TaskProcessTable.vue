@@ -100,9 +100,7 @@ const sortKey = ref<ProcessSortKey>('cpu')
 const sortDirection = ref<SortDirection>('desc')
 /** 进程树中被折叠的 PID */
 const collapsed = ref<Set<number>>(new Set())
-const actionMessage = ref<{ tone: 'error' | 'info'; text: string } | null>(
-  null
-)
+const actionMessage = ref<{ tone: 'error' | 'info'; text: string } | null>(null)
 
 const filtered = computed(() =>
   filterProcesses(props.snapshot.processes, keyword.value)
@@ -376,26 +374,24 @@ const dismissMessage = (): void => {
     </div>
 
     <div
-      class="text-muted-foreground flex flex-wrap items-center gap-x-3 gap-y-1 text-xs"
+      class="text-muted-foreground text-caption flex flex-wrap items-center gap-x-3 gap-y-1"
     >
-      <span class="font-mono tabular-nums">
-        共 {{ totalProcessCount }} 个进程
-      </span>
-      <span v-if="keyword.trim().length > 0" class="font-mono tabular-nums">
+      <span class="num"> 共 {{ totalProcessCount }} 个进程 </span>
+      <span v-if="keyword.trim().length > 0" class="num">
         已筛选 {{ filtered.length }} 个
       </span>
-      <span v-if="view === 'tree'" class="text-xs">
+      <span v-if="view === 'tree'" class="text-caption">
         点击箭头折叠子进程
       </span>
     </div>
 
     <div
       v-if="actionMessage"
-      class="flex items-center justify-between gap-2 rounded-xl border px-4 py-2 text-xs"
+      class="text-caption flex items-center justify-between gap-2 rounded-xl border px-4 py-2"
       :class="
         actionMessage.tone === 'error'
-          ? 'border-destructive/30 bg-destructive/5 text-destructive'
-          : 'border-primary/30 bg-primary/5 text-primary'
+          ? 'border-destructive/30 bg-destructive/10 text-destructive'
+          : 'border-primary/30 bg-primary/10 text-primary'
       "
     >
       <span class="truncate">{{ actionMessage.text }}</span>
@@ -411,7 +407,7 @@ const dismissMessage = (): void => {
     </div>
 
     <div
-      class="text-muted-foreground grid h-8 shrink-0 items-center gap-2 rounded-t-xl border border-b-0 border-border/70 bg-muted/30 px-3 text-xs"
+      class="text-micro text-muted-foreground bg-muted/60 border-border/70 sticky top-0 z-10 grid h-8 shrink-0 items-center gap-2 rounded-t-xl border border-b-0 px-3 backdrop-blur"
       :class="PROCESS_GRID_CLASS"
     >
       <button
@@ -494,7 +490,7 @@ const dismissMessage = (): void => {
         >
           <div
             v-if="row.kind === 'group' && row.group"
-            class="hover:bg-muted/40 flex h-full items-center gap-3 border-b border-border/40 px-3 text-xs"
+            class="hover:bg-muted/40 border-border/70 flex h-full items-center gap-3 border-b px-3 text-xs"
           >
             <img
               v-if="groupIcon(row.group)"
@@ -509,23 +505,23 @@ const dismissMessage = (): void => {
               aria-hidden="true"
             />
             <span class="truncate font-medium">{{ row.group.label }}</span>
-            <span class="text-muted-foreground font-mono tabular-nums">
+            <span class="text-muted-foreground num">
               {{ row.group.processes.length }} 个进程
             </span>
-            <span class="ml-auto font-mono tabular-nums">
+            <span class="num ml-auto">
               CPU {{ row.group.totalCpuPercent.toFixed(1) }}%
             </span>
-            <span class="font-mono tabular-nums">
+            <span class="num">
               {{ formatBytes(row.group.totalMemoryBytes) }}
             </span>
-            <span class="text-muted-foreground font-mono tabular-nums">
+            <span class="text-muted-foreground num">
               {{ formatRate(row.group.totalDiskBytesPerSec) }}
             </span>
           </div>
 
           <div
             v-else-if="row.process"
-            class="group hover:bg-muted/40 grid h-full items-center gap-2 border-b border-border/40 px-3 text-xs"
+            class="group hover:bg-muted/40 border-border/70 grid h-full items-center gap-2 border-b px-3 text-xs"
             :class="PROCESS_GRID_CLASS"
           >
             <div
@@ -565,27 +561,27 @@ const dismissMessage = (): void => {
               />
               <span
                 class="truncate"
-                :title="row.process.command ?? row.process.exe ?? row.process.name"
+                :title="
+                  row.process.command ?? row.process.exe ?? row.process.name
+                "
               >
                 {{ row.process.name }}
               </span>
             </div>
 
-            <span class="text-muted-foreground text-right font-mono tabular-nums">
+            <span class="text-muted-foreground num text-right">
               {{ row.process.pid }}
             </span>
-            <span class="text-right font-mono tabular-nums">
+            <span class="num text-right">
               {{ row.process.cpuPercent.toFixed(1) }}%
             </span>
             <span
-              class="text-right font-mono tabular-nums"
+              class="num text-right"
               :title="formatBytes(row.process.virtualMemoryBytes)"
             >
               {{ formatBytes(row.process.memoryBytes) }}
             </span>
-            <span
-              class="hidden text-right font-mono tabular-nums lg:block"
-            >
+            <span class="num hidden text-right lg:block">
               {{
                 formatRate(
                   row.process.diskReadBytesPerSec +
@@ -664,7 +660,9 @@ const dismissMessage = (): void => {
                     <ListTree aria-hidden="true" />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>{{ killTreeTooltip(row.process) }}</TooltipContent>
+                <TooltipContent>{{
+                  killTreeTooltip(row.process)
+                }}</TooltipContent>
               </Tooltip>
 
               <Tooltip>
@@ -694,7 +692,9 @@ const dismissMessage = (): void => {
                     <FolderOpen aria-hidden="true" />
                   </Button>
                 </TooltipTrigger>
-                <TooltipContent>{{ revealTooltip(row.process) }}</TooltipContent>
+                <TooltipContent>{{
+                  revealTooltip(row.process)
+                }}</TooltipContent>
               </Tooltip>
 
               <Tooltip>

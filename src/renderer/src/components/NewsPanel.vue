@@ -101,7 +101,7 @@ onUnmounted(() => {
 <template>
   <div class="flex h-full flex-col">
     <div class="flex shrink-0 items-center justify-between gap-3 px-6 py-4">
-      <span class="text-muted-foreground text-sm">
+      <span class="text-muted-foreground text-caption">
         已选 {{ selectedPlatforms.length }} 个平台 · 更新于 {{ updatedLabel }}
       </span>
       <div class="flex items-center gap-2">
@@ -134,7 +134,7 @@ onUnmounted(() => {
       ></div>
     </div>
 
-    <p v-if="error" class="text-destructive shrink-0 px-6 pb-3 text-sm">
+    <p v-if="error" class="text-destructive text-caption shrink-0 px-6 pb-3">
       {{ error }}
     </p>
 
@@ -180,7 +180,7 @@ onUnmounted(() => {
     </div>
 
     <footer
-      class="text-muted-foreground bg-muted/30 border-t px-6 py-2 text-xs"
+      class="text-muted-foreground bg-muted/40 border-border text-caption border-t px-6 py-2"
     >
       {{ FOOTER_TEXT }}
     </footer>

@@ -80,7 +80,10 @@ const visibleCount = computed(
 )
 
 const endIndex = computed(() =>
-  Math.min(rows.value.length, startIndex.value + Math.max(visibleCount.value, 1))
+  Math.min(
+    rows.value.length,
+    startIndex.value + Math.max(visibleCount.value, 1)
+  )
 )
 
 const visibleRows = computed(() =>
@@ -155,10 +158,13 @@ watch(
         v-for="{ row, index } in visibleRows"
         :key="row.entry.path"
         type="button"
-        class="group hover:bg-muted/60 absolute inset-x-0 flex items-center gap-3 rounded-xl px-3 text-left transition-colors"
-        :style="{ top: `${index * ITEM_HEIGHT}px`, height: `${ITEM_HEIGHT - 6}px` }"
+        class="group hover:bg-muted/60 absolute inset-x-0 flex items-center gap-3 rounded-md px-3 text-left transition-colors"
+        :style="{
+          top: `${index * ITEM_HEIGHT}px`,
+          height: `${ITEM_HEIGHT - 6}px`
+        }"
         :class="{
-          'bg-primary/10 ring-primary/30 ring-1 ring-inset': index === selectedIndex
+          'bg-accent text-accent-foreground': index === selectedIndex
         }"
         :aria-current="index === selectedIndex ? 'true' : undefined"
         data-file-row
@@ -185,7 +191,7 @@ watch(
             </template>
           </span>
           <span
-            class="text-muted-foreground truncate text-xs"
+            class="text-muted-foreground text-caption truncate"
             :title="row.entry.dir"
           >
             {{ row.entry.dir }}
@@ -193,7 +199,7 @@ watch(
         </span>
 
         <span
-          class="text-muted-foreground flex shrink-0 items-center gap-1.5 text-xs"
+          class="text-muted-foreground num text-caption flex shrink-0 items-center gap-1.5"
         >
           <span>{{ row.sizeLabel }}</span>
           <span aria-hidden="true">·</span>
@@ -205,7 +211,7 @@ watch(
         >
           <button
             type="button"
-            class="hover:bg-background/80 rounded-md p-1 transition-colors"
+            class="hover:bg-muted rounded-md p-1 transition-colors"
             data-file-action
             aria-label="用默认程序打开"
             @click.stop="emit('open', row.entry)"
@@ -214,7 +220,7 @@ watch(
           </button>
           <button
             type="button"
-            class="hover:bg-background/80 rounded-md p-1 transition-colors"
+            class="hover:bg-muted rounded-md p-1 transition-colors"
             data-file-action
             aria-label="在文件夹中显示"
             @click.stop="emit('reveal', row.entry)"

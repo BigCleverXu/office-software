@@ -36,19 +36,21 @@ const updatedText = computed(() => props.updatedAtLabel ?? '--')
 <template>
   <Card class="card-interactive shadow-soft gap-0 py-0">
     <CardContent class="flex flex-col gap-1.5 px-4 py-3">
-      <span class="text-muted-foreground text-xs">{{ name }}</span>
-      <span class="font-mono text-xl font-semibold tabular-nums" :class="tone">
+      <span class="text-caption text-muted-foreground">{{ name }}</span>
+      <span class="num text-xl font-semibold" :class="tone">
         {{ priceText }}
       </span>
-      <div class="flex items-center gap-3 text-xs">
-        <span class="font-mono tabular-nums" :class="tone">
+      <div class="text-caption flex items-center gap-3">
+        <span class="num" :class="tone">
           {{ changeText }}
         </span>
-        <span class="font-mono tabular-nums" :class="tone">
+        <span class="num" :class="tone">
           {{ changePercentText }}
         </span>
       </div>
-      <span class="text-muted-foreground text-xs">更新 {{ updatedText }}</span>
+      <span class="text-caption text-muted-foreground">
+        更新 {{ updatedText }}
+      </span>
     </CardContent>
   </Card>
 </template>

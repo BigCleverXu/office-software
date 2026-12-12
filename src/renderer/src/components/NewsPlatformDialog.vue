@@ -69,7 +69,7 @@ const handleSave = (): void => {
       </DialogHeader>
 
       <div class="flex items-center justify-between gap-2">
-        <span class="text-muted-foreground text-xs">
+        <span class="text-muted-foreground text-caption">
           已选 {{ draft.length }} 个平台
         </span>
         <div class="flex items-center gap-1">
@@ -88,7 +88,12 @@ const handleSave = (): void => {
         <label
           v-for="platform in NEWS_PLATFORMS"
           :key="platform.id"
-          class="hover:bg-muted flex cursor-pointer items-center gap-2 rounded-lg px-2 py-1.5 text-sm"
+          class="flex cursor-pointer items-center gap-2 rounded-lg border px-2 py-1.5 text-sm transition-colors"
+          :class="
+            draft.includes(platform.id)
+              ? 'bg-primary/10 border-primary/30 text-primary'
+              : 'bg-card border-border text-muted-foreground hover:bg-muted'
+          "
           @click.prevent="togglePlatform(platform.id)"
         >
           <Checkbox
@@ -100,7 +105,9 @@ const handleSave = (): void => {
         </label>
       </div>
 
-      <p v-if="!canSave" class="text-destructive text-xs">至少选择一个平台</p>
+      <p v-if="!canSave" class="text-destructive text-caption">
+        至少选择一个平台
+      </p>
 
       <DialogFooter>
         <Button variant="outline" @click="open = false">取消</Button>

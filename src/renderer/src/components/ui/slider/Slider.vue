@@ -56,7 +56,7 @@ const onCommit = (): void => {
     :aria-label="ariaLabel"
     :class="
       cn(
-        'device-slider bg-muted focus-visible:ring-ring/50 focus-visible:ring-offset-background h-1.5 w-full cursor-pointer appearance-none rounded-full outline-none transition-[background] focus-visible:ring-2 focus-visible:ring-offset-2 disabled:cursor-not-allowed disabled:opacity-50',
+        'device-slider bg-muted focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-offset-2 focus-visible:ring-offset-background h-1.5 w-full cursor-pointer appearance-none rounded-full outline-none transition-[background] disabled:cursor-not-allowed disabled:opacity-50',
         props.class
       )
     "
@@ -85,9 +85,9 @@ const onCommit = (): void => {
   width: 0.8125rem;
   height: 0.8125rem;
   border-radius: 9999px;
-  background-color: var(--primary);
-  border: 2px solid var(--background);
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--ring) 60%, transparent);
+  background-color: var(--background);
+  border: 1px solid var(--border);
+  box-shadow: var(--elevation-1);
   cursor: pointer;
   transition: box-shadow 160ms ease;
 }

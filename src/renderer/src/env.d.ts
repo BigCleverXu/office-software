@@ -14,6 +14,7 @@ import type { FileSearchApi } from '@shared/files'
 import type { QuickSiteApi } from '@shared/quick-sites'
 import type { DeviceApi } from '@shared/devices'
 import type { TaskApi } from '@shared/tasks'
+import type { ConvertApi } from '@shared/convert'
 import type { AppTheme } from '@shared/settings'
 
 declare global {
@@ -29,6 +30,7 @@ declare global {
     news: NewsApi
     weather: WeatherApi
     files: FileSearchApi
+    convert: ConvertApi
     quickSites: QuickSiteApi
     devices: DeviceApi
     tasks: TaskApi

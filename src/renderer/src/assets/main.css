@@ -33,6 +33,13 @@
   --color-chart-4: var(--chart-4);
   --color-chart-5: var(--chart-5);
 
+  --color-up: var(--up);
+  --color-down: var(--down);
+  --color-success: var(--success);
+  --color-warning: var(--warning);
+  --color-holiday: var(--holiday);
+  --color-info: var(--info);
+
   --color-weather-sun: var(--weather-sun);
   --color-weather-moon: var(--weather-moon);
   --color-weather-star: var(--weather-star);
@@ -62,122 +69,170 @@
   --radius-lg: var(--radius);
   --radius-xl: calc(var(--radius) + 4px);
 
-  --shadow-soft: var(--elevation-soft);
-  --shadow-lift: var(--elevation-lift);
+  --shadow-soft: var(--elevation-1);
+  --shadow-lift: var(--elevation-2);
+  --shadow-overlay: var(--elevation-3);
   --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
+/* 文字层级：紧凑的商业软件字号尺度 */
+@theme {
+  --text-2xs: 0.6875rem;
+  --text-2xs--line-height: 1.4;
+  --text-xs: 0.75rem;
+  --text-xs--line-height: 1.5;
+  --text-sm: 0.8125rem;
+  --text-sm--line-height: 1.55;
+  --text-base: 0.875rem;
+  --text-base--line-height: 1.5;
+  --text-lg: 0.9375rem;
+  --text-lg--line-height: 1.4;
+  --text-xl: 1rem;
+  --text-xl--line-height: 1.4;
+  --text-2xl: 1.25rem;
+  --text-2xl--line-height: 1.35;
+}
+
 :root {
-  --radius: 0.75rem;
-  --background: oklch(1 0 0);
-  --foreground: oklch(0.145 0 0);
+  color-scheme: light;
+
+  /* Linear 靛蓝紫：品牌色与中性色阶 */
+  --background: oklch(0.984 0.002 265);
+  --foreground: oklch(0.21 0.008 285);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.145 0 0);
+  --card-foreground: oklch(0.21 0.008 285);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.145 0 0);
-  --primary: oklch(0.205 0 0);
-  --primary-foreground: oklch(0.985 0 0);
-  --secondary: oklch(0.97 0 0);
-  --secondary-foreground: oklch(0.205 0 0);
-  --muted: oklch(0.97 0 0);
-  --muted-foreground: oklch(0.556 0 0);
-  --accent: oklch(0.97 0 0);
-  --accent-foreground: oklch(0.205 0 0);
-  --destructive: oklch(0.577 0.245 27.325);
-  --border: oklch(0.922 0 0);
-  --input: oklch(0.922 0 0);
-  --ring: oklch(0.708 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  /* 天气语义色：白色卡片上作为图标颜色仍可辨认 */
-  --weather-sun: oklch(0.67 0.148 70);
-  --weather-moon: oklch(0.64 0.09 250);
-  --weather-star: oklch(0.665 0.07 85);
-  --weather-cloud: oklch(0.63 0.045 250);
-  --weather-fog: oklch(0.6 0.035 250);
-  --weather-rain: oklch(0.57 0.13 245);
-  --weather-snow: oklch(0.62 0.07 230);
-  --weather-bolt: oklch(0.655 0.16 95);
-  --weather-dusk: oklch(0.52 0.13 300);
-  /* 喝水语义色：白色卡片上保持可读的水蓝层次 */
-  --water-deep: oklch(0.6 0.14 238);
-  --water-mid: oklch(0.73 0.12 222);
-  --water-surface: oklch(0.88 0.06 205);
-  --water-glow: oklch(0.72 0.13 220 / 35%);
-  --sidebar: oklch(0.985 0 0);
-  --sidebar-foreground: oklch(0.145 0 0);
-  --sidebar-primary: oklch(0.205 0 0);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.97 0 0);
-  --sidebar-accent-foreground: oklch(0.205 0 0);
-  --sidebar-border: oklch(0.922 0 0);
-  --sidebar-ring: oklch(0.708 0 0);
-  --elevation-soft:
-    0 1px 2px oklch(0 0 0 / 5%), 0 6px 16px -8px oklch(0 0 0 / 12%);
-  --elevation-lift:
-    0 2px 4px oklch(0 0 0 / 6%), 0 14px 28px -10px oklch(0 0 0 / 18%);
+  --popover-foreground: oklch(0.21 0.008 285);
+  --primary: oklch(0.55 0.175 275);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(0.965 0.004 275);
+  --secondary-foreground: oklch(0.32 0.012 280);
+  --muted: oklch(0.965 0.003 275);
+  --muted-foreground: oklch(0.5 0.014 280);
+  --accent: oklch(0.955 0.018 275);
+  --accent-foreground: oklch(0.42 0.14 275);
+  --destructive: oklch(0.55 0.215 27);
+  --border: oklch(0.922 0.006 275);
+  --input: oklch(0.905 0.008 275);
+  --ring: oklch(0.55 0.175 275);
+  /* 数据可视化 */
+  --chart-1: oklch(0.55 0.175 275);
+  --chart-2: oklch(0.6 0.13 235);
+  --chart-3: oklch(0.58 0.11 175);
+  --chart-4: oklch(0.68 0.14 75);
+  --chart-5: oklch(0.6 0.16 15);
+  /* 语义色：涨跌 / 成功 / 警告 / 信息 */
+  --up: oklch(0.55 0.2 25);
+  --down: oklch(0.51 0.14 155);
+  --success: oklch(0.51 0.14 155);
+  --warning: oklch(0.54 0.14 65);
+  --holiday: oklch(0.55 0.19 27);
+  --info: oklch(0.53 0.14 245);
+  /* 天气语义色：浅色卡片上适度加深，保证可读 */
+  --weather-sun: oklch(0.66 0.15 70);
+  --weather-moon: oklch(0.63 0.09 250);
+  --weather-star: oklch(0.655 0.07 85);
+  --weather-cloud: oklch(0.62 0.045 250);
+  --weather-fog: oklch(0.59 0.035 250);
+  --weather-rain: oklch(0.56 0.13 245);
+  --weather-snow: oklch(0.61 0.07 230);
+  --weather-bolt: oklch(0.645 0.16 95);
+  --weather-dusk: oklch(0.51 0.13 300);
+  /* 喝水语义色：水蓝层次，浅色下加深一档 */
+  --water-deep: oklch(0.56 0.145 245);
+  --water-mid: oklch(0.7 0.125 228);
+  --water-surface: oklch(0.87 0.065 210);
+  --water-glow: oklch(0.7 0.135 228 / 38%);
+
+  --sidebar: oklch(0.972 0.004 270);
+  --sidebar-foreground: oklch(0.21 0.008 285);
+  --sidebar-primary: oklch(0.55 0.175 275);
+  --sidebar-primary-foreground: oklch(0.99 0 0);
+  --sidebar-accent: oklch(0.945 0.022 275);
+  --sidebar-accent-foreground: oklch(0.42 0.14 275);
+  --sidebar-border: oklch(0.922 0.006 275);
+  --sidebar-ring: oklch(0.55 0.175 275 / 55%);
+
+  --radius: 0.625rem;
+
+  --elevation-1: 0 1px 2px oklch(0 0 0 / 4%), 0 1px 3px oklch(0 0 0 / 5%);
+  --elevation-2:
+    0 2px 4px -1px oklch(0 0 0 / 6%), 0 8px 20px -8px oklch(0 0 0 / 14%);
+  --elevation-3:
+    0 8px 24px -8px oklch(0 0 0 / 16%), 0 24px 48px -16px oklch(0 0 0 / 20%);
+
   --ease-soft: cubic-bezier(0.22, 1, 0.36, 1);
 }
 
 .dark {
-  --background: oklch(0.145 0 0);
-  --foreground: oklch(0.985 0 0);
-  --card: oklch(0.205 0 0);
-  --card-foreground: oklch(0.985 0 0);
-  --popover: oklch(0.205 0 0);
-  --popover-foreground: oklch(0.985 0 0);
-  --primary: oklch(0.922 0 0);
-  --primary-foreground: oklch(0.205 0 0);
-  --secondary: oklch(0.269 0 0);
-  --secondary-foreground: oklch(0.985 0 0);
-  --muted: oklch(0.269 0 0);
-  --muted-foreground: oklch(0.708 0 0);
-  --accent: oklch(0.269 0 0);
-  --accent-foreground: oklch(0.985 0 0);
-  --destructive: oklch(0.704 0.191 22.216);
-  --border: oklch(1 0 0 / 10%);
-  --input: oklch(1 0 0 / 15%);
-  --ring: oklch(0.556 0 0);
-  --chart-1: oklch(0.87 0 0);
-  --chart-2: oklch(0.556 0 0);
-  --chart-3: oklch(0.439 0 0);
-  --chart-4: oklch(0.371 0 0);
-  --chart-5: oklch(0.269 0 0);
-  /* 天气语义色：深色卡片上整体提亮，避免过暗 */
-  --weather-sun: oklch(0.82 0.15 75);
-  --weather-moon: oklch(0.82 0.07 250);
-  --weather-star: oklch(0.93 0.06 85);
-  --weather-cloud: oklch(0.9 0.02 250);
-  --weather-fog: oklch(0.82 0.03 250);
-  --weather-rain: oklch(0.78 0.11 245);
-  --weather-snow: oklch(0.87 0.07 230);
-  --weather-bolt: oklch(0.89 0.15 100);
-  --weather-dusk: oklch(0.72 0.12 300);
+  color-scheme: dark;
+
+  --background: oklch(0.165 0.006 285);
+  --foreground: oklch(0.955 0.003 285);
+  --card: oklch(0.205 0.007 285);
+  --card-foreground: oklch(0.955 0.003 285);
+  --popover: oklch(0.225 0.008 285);
+  --popover-foreground: oklch(0.955 0.003 285);
+  --primary: oklch(0.56 0.175 275);
+  --primary-foreground: oklch(0.99 0 0);
+  --secondary: oklch(1 0 0 / 8%);
+  --secondary-foreground: oklch(0.955 0.003 285);
+  --muted: oklch(1 0 0 / 6%);
+  --muted-foreground: oklch(0.7 0.012 285);
+  --accent: oklch(1 0 0 / 8%);
+  --accent-foreground: oklch(0.9 0.05 278);
+  --destructive: oklch(0.68 0.19 22);
+  --border: oklch(1 0 0 / 9%);
+  --input: oklch(1 0 0 / 14%);
+  --ring: oklch(0.62 0.16 275);
+  --chart-1: oklch(0.68 0.16 275);
+  --chart-2: oklch(0.72 0.12 235);
+  --chart-3: oklch(0.72 0.1 175);
+  --chart-4: oklch(0.79 0.13 78);
+  --chart-5: oklch(0.7 0.15 15);
+  --up: oklch(0.7 0.17 22);
+  --down: oklch(0.74 0.14 158);
+  --success: oklch(0.72 0.15 158);
+  --warning: oklch(0.79 0.14 78);
+  --holiday: oklch(0.7 0.16 25);
+  --info: oklch(0.72 0.12 240);
+  /* 天气语义色：深色卡片上整体提亮，并弱化饱和度贴合中性底 */
+  --weather-sun: oklch(0.83 0.15 75);
+  --weather-moon: oklch(0.84 0.07 258);
+  --weather-star: oklch(0.93 0.06 88);
+  --weather-cloud: oklch(0.88 0.02 265);
+  --weather-fog: oklch(0.8 0.03 260);
+  --weather-rain: oklch(0.77 0.115 248);
+  --weather-snow: oklch(0.86 0.07 235);
+  --weather-bolt: oklch(0.88 0.15 98);
+  --weather-dusk: oklch(0.74 0.12 300);
   /* 喝水语义色：深色卡片上整体提亮 */
-  --water-deep: oklch(0.63 0.16 240);
-  --water-mid: oklch(0.75 0.13 225);
-  --water-surface: oklch(0.87 0.08 210);
-  --water-glow: oklch(0.72 0.15 222 / 45%);
-  --sidebar: oklch(0.205 0 0);
-  --sidebar-foreground: oklch(0.985 0 0);
-  --sidebar-primary: oklch(0.488 0.243 264.376);
-  --sidebar-primary-foreground: oklch(0.985 0 0);
-  --sidebar-accent: oklch(0.269 0 0);
-  --sidebar-accent-foreground: oklch(0.985 0 0);
-  --sidebar-border: oklch(1 0 0 / 10%);
-  --sidebar-ring: oklch(0.556 0 0);
-  --elevation-soft:
-    0 1px 2px oklch(0 0 0 / 40%), 0 6px 18px -8px oklch(0 0 0 / 60%);
-  --elevation-lift:
-    0 2px 6px oklch(0 0 0 / 45%), 0 16px 32px -12px oklch(0 0 0 / 70%);
+  --water-deep: oklch(0.66 0.16 242);
+  --water-mid: oklch(0.77 0.13 228);
+  --water-surface: oklch(0.88 0.08 212);
+  --water-glow: oklch(0.74 0.15 228 / 48%);
+
+  --sidebar: oklch(0.19 0.007 285);
+  --sidebar-foreground: oklch(0.955 0.003 285);
+  --sidebar-primary: oklch(0.68 0.16 275);
+  --sidebar-primary-foreground: oklch(0.99 0 0);
+  --sidebar-accent: oklch(0.56 0.175 275 / 24%);
+  --sidebar-accent-foreground: oklch(0.955 0.003 285);
+  --sidebar-border: oklch(1 0 0 / 8%);
+  --sidebar-ring: oklch(0.62 0.16 275 / 65%);
+
+  --radius: 0.625rem;
+
+  --elevation-1: 0 1px 2px oklch(0 0 0 / 30%), inset 0 1px 0 oklch(1 0 0 / 4%);
+  --elevation-2:
+    0 4px 12px -2px oklch(0 0 0 / 40%), inset 0 1px 0 oklch(1 0 0 / 6%);
+  --elevation-3:
+    0 12px 32px -8px oklch(0 0 0 / 55%), inset 0 1px 0 oklch(1 0 0 / 8%);
 }
 
 @layer base {
   * {
-    @apply border-border outline-ring/50;
+    @apply border-border outline-ring;
   }
 
   html,
@@ -188,8 +243,59 @@
 
   body {
     @apply bg-background text-foreground font-sans antialiased;
+    font-size: 0.8125rem;
     overflow: hidden;
     user-select: none;
+  }
+
+  ::selection {
+    background: color-mix(in oklab, var(--primary) 18%, transparent);
+  }
+}
+
+/* 语义文字层级：直接用 CSS，避免依赖 @apply */
+@layer utilities {
+  .text-display {
+    font-size: 20px;
+    line-height: 1.35;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  .text-title {
+    font-size: 15px;
+    line-height: 1.4;
+    font-weight: 600;
+    letter-spacing: -0.01em;
+  }
+
+  .text-heading {
+    font-size: 14px;
+    line-height: 1.4;
+    font-weight: 600;
+  }
+
+  .text-body {
+    font-size: 13px;
+    line-height: 1.55;
+    font-weight: 400;
+  }
+
+  .text-caption {
+    font-size: 12px;
+    line-height: 1.5;
+    font-weight: 400;
+  }
+
+  .text-micro {
+    font-size: 11px;
+    line-height: 1.4;
+    font-weight: 500;
+    letter-spacing: 0.04em;
+  }
+
+  .num {
+    font-variant-numeric: tabular-nums;
   }
 }
 
@@ -299,14 +405,30 @@
 .app-canvas {
   background-color: var(--background);
   background-image:
-    radial-gradient(120% 80% at 100% 0%, oklch(0 0 0 / 4%), transparent 55%),
-    radial-gradient(90% 60% at 0% 100%, oklch(0 0 0 / 3%), transparent 60%);
+    radial-gradient(
+      120% 80% at 100% 0%,
+      oklch(0.55 0.175 275 / 4%),
+      transparent 55%
+    ),
+    radial-gradient(
+      90% 60% at 0% 100%,
+      oklch(0.55 0.175 275 / 3%),
+      transparent 60%
+    );
 }
 
 .dark .app-canvas {
   background-image:
-    radial-gradient(120% 80% at 100% 0%, oklch(1 0 0 / 5%), transparent 55%),
-    radial-gradient(90% 60% at 0% 100%, oklch(1 0 0 / 3%), transparent 60%);
+    radial-gradient(
+      120% 80% at 100% 0%,
+      oklch(0.56 0.175 275 / 8%),
+      transparent 55%
+    ),
+    radial-gradient(
+      90% 60% at 0% 100%,
+      oklch(0.56 0.175 275 / 5%),
+      transparent 60%
+    );
 }
 
 .animate-fade-up {
@@ -339,10 +461,8 @@
 
 .card-interactive:hover {
   transform: translateY(-2px);
-  box-shadow:
-    0 0 0 1px color-mix(in oklab, var(--foreground) 14%, transparent),
-    var(--elevation-lift);
-  border-color: color-mix(in oklab, var(--foreground) 14%, transparent);
+  box-shadow: var(--elevation-2);
+  border-color: color-mix(in oklab, var(--primary) 25%, var(--border));
 }
 
 .stagger-list > * {
@@ -413,7 +533,7 @@
   width: 3.5rem;
   height: 3.5rem;
   border-radius: 9999px;
-  background: color-mix(in oklab, var(--muted) 85%, transparent);
+  background: var(--muted);
   color: var(--muted-foreground);
   animation: float-soft 3.2s ease-in-out infinite;
 }
@@ -453,8 +573,8 @@
 
 .water-glass:focus-visible {
   border-radius: 1rem;
-  outline: 2px solid color-mix(in oklab, var(--ring) 70%, transparent);
-  outline-offset: 6px;
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
 }
 
 .water-glass[aria-disabled='true'] {
@@ -637,13 +757,13 @@
 
 * {
   scrollbar-width: thin;
-  scrollbar-color: color-mix(in oklab, var(--foreground) 18%, transparent)
+  scrollbar-color: color-mix(in oklab, var(--foreground) 16%, transparent)
     transparent;
 }
 
 ::-webkit-scrollbar {
-  width: 10px;
-  height: 10px;
+  width: 8px;
+  height: 8px;
 }
 
 ::-webkit-scrollbar-track {
@@ -651,9 +771,14 @@
 }
 
 ::-webkit-scrollbar-thumb {
-  background: color-mix(in oklab, var(--foreground) 18%, transparent);
+  background: color-mix(in oklab, var(--foreground) 16%, transparent);
   border-radius: 9999px;
-  border: 3px solid transparent;
+  border: 2px solid transparent;
+  background-clip: content-box;
+}
+
+::-webkit-scrollbar-thumb:hover {
+  background: color-mix(in oklab, var(--foreground) 26%, transparent);
   background-clip: content-box;
 }
 
@@ -672,7 +797,7 @@
 [data-slot='button']:focus-visible,
 a:focus-visible,
 [role='tab']:focus-visible {
-  outline: 2px solid color-mix(in oklab, var(--ring) 70%, transparent);
+  outline: 2px solid var(--ring);
   outline-offset: 2px;
 }
 

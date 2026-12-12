@@ -134,7 +134,9 @@ const handleBlur = (): void => {
       </div>
     </div>
 
-    <p class="text-muted-foreground text-xs">长按或按住空格 0.5 秒记录一杯</p>
-    <p class="text-xs font-medium tabular-nums">{{ cupMl }} ml</p>
+    <p class="text-muted-foreground text-caption">
+      长按或按住空格 0.5 秒记录一杯
+    </p>
+    <p class="num text-caption font-medium">{{ cupMl }} ml</p>
   </div>
 </template>

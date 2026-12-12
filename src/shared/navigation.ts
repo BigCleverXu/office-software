@@ -11,6 +11,7 @@ export type AppModuleId =
   | 'news'
   | 'notes'
   | 'files'
+  | 'convert'
   | 'devices'
   | 'tasks'
   | 'sites'
@@ -27,6 +28,7 @@ export const APP_MODULE_IDS: readonly AppModuleId[] = [
   'news',
   'notes',
   'files',
+  'convert',
   'devices',
   'tasks',
   'sites',

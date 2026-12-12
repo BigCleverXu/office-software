@@ -40,12 +40,16 @@ const backToList = (): void => {
       class="flex shrink-0 flex-col gap-2 px-6 py-4"
     >
       <div class="flex items-center justify-between gap-3">
-        <p class="text-muted-foreground text-sm">
+        <p class="text-muted-foreground text-caption">
           共
-          <span class="text-foreground font-medium">{{ GAMES.length }}</span>
+          <span class="num text-foreground font-medium">{{
+            GAMES.length
+          }}</span>
           款单机游戏
         </p>
-        <span class="text-muted-foreground flex items-center gap-1.5 text-sm">
+        <span
+          class="text-muted-foreground text-caption flex items-center gap-1.5"
+        >
           <WifiOff class="size-4" aria-hidden="true" />
           纯单机 · 无需联网
         </span>
@@ -62,7 +66,7 @@ const backToList = (): void => {
         class="empty-state text-muted-foreground h-full"
       >
         <span class="empty-state-icon"><Gamepad2 class="size-6" /></span>
-        <p class="text-sm">暂无可玩的游戏</p>
+        <p class="text-caption">暂无可玩的游戏</p>
       </div>
 
       <div v-else class="stagger-list grid gap-3 sm:grid-cols-2 xl:grid-cols-3">
@@ -70,12 +74,12 @@ const backToList = (): void => {
           v-for="game in GAME_CARDS"
           :key="game.id"
           type="button"
-          class="card-interactive shadow-soft flex w-full items-start gap-4 rounded-2xl border border-border/70 p-4 text-left"
+          class="card-interactive bg-card border-border shadow-soft hover:shadow-lift hover:border-primary/25 flex w-full items-start gap-4 rounded-lg border p-4 text-left"
           :aria-label="`开始游戏 ${game.title}`"
           @click="openGame(game)"
         >
           <div
-            class="bg-muted/60 size-12 shrink-0 rounded-xl p-2"
+            class="bg-muted size-12 shrink-0 rounded-lg p-2"
             :class="game.accent"
             aria-hidden="true"
           >
@@ -89,15 +93,15 @@ const backToList = (): void => {
           </div>
 
           <div class="flex min-w-0 flex-1 flex-col gap-1">
-            <span class="text-sm font-semibold">{{ game.title }}</span>
-            <span class="text-muted-foreground line-clamp-2 text-xs">
+            <span class="text-heading">{{ game.title }}</span>
+            <span class="text-muted-foreground text-caption line-clamp-2">
               {{ game.subtitle }}
             </span>
             <span class="mt-1 flex flex-wrap gap-1">
               <span
                 v-for="tag in game.tags"
                 :key="tag"
-                class="rounded-full bg-muted px-2 py-0.5 text-[11px]"
+                class="bg-secondary text-secondary-foreground text-micro rounded-full px-2 py-0.5"
               >
                 {{ tag }}
               </span>
@@ -116,8 +120,10 @@ const backToList = (): void => {
           <ArrowLeft data-icon="inline-start" />
           返回游戏列表
         </Button>
-        <h2 class="text-sm font-semibold">{{ activeGame.title }}</h2>
-        <span class="rounded-full bg-muted px-2 py-0.5 text-[11px]">
+        <h2 class="text-heading">{{ activeGame.title }}</h2>
+        <span
+          class="bg-secondary text-secondary-foreground text-micro rounded-full px-2 py-0.5"
+        >
           单机
         </span>
       </div>

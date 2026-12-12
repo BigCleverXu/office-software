@@ -29,20 +29,12 @@ export interface WaterState {
   todayTotalMl: number
 }
 
-/** 同步到应用日历的结果 */
-export interface WaterSyncResult {
-  ok: boolean
-  eventCount: number
-  message: string
-}
-
 /** IPC 通道 */
 export const WATER_CHANNELS = {
   getState: 'water:state',
   addCup: 'water:add-cup',
   setCup: 'water:set-cup',
-  removeLast: 'water:remove-last',
-  syncCalendar: 'water:sync-calendar'
+  removeLast: 'water:remove-last'
 } as const
 
 /** preload 暴露给渲染层的喝水 API */
@@ -51,7 +43,6 @@ export interface WaterApi {
   addCup: () => Promise<WaterState>
   setCupMl: (cupMl: number) => Promise<WaterState | null>
   removeLast: () => Promise<WaterState>
-  syncCalendar: () => Promise<WaterSyncResult>
 }
 
 /** 单杯容量预设 */
@@ -100,9 +91,10 @@ export function normalizeCupMl(value: unknown): number {
 }
 
 /** 汇总记录杯数与总量：忽略非有限数或非正数的条目 */
-export function computeWaterSummary(
-  records: readonly WaterRecord[]
-): { count: number; totalMl: number } {
+export function computeWaterSummary(records: readonly WaterRecord[]): {
+  count: number
+  totalMl: number
+} {
   let count = 0
   let totalMl = 0
   for (const record of records) {

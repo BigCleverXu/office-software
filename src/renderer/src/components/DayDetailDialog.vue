@@ -4,6 +4,7 @@ import { CalendarDays, Droplets, Plus } from 'lucide-vue-next'
 import { describeCountdown } from '@shared/calendar'
 import type { CalendarEvent, Countdown } from '@shared/calendar'
 import { formatDrinkTime, formatWaterAmount } from '@shared/water'
+import { useToday } from '@/composables/useToday'
 import { Badge } from '@/components/ui/badge'
 import { Button } from '@/components/ui/button'
 import {
@@ -16,6 +17,7 @@ import {
 } from '@/components/ui/dialog'
 import { Separator } from '@/components/ui/separator'
 import { getDayAlmanac } from '@/lib/almanac'
+import { describeDayDistance } from '@/lib/day-distance'
 
 interface FactItem {
   label: string
@@ -56,6 +58,14 @@ const emit = defineEmits<{
 }>()
 
 const almanac = computed(() => (props.date ? getDayAlmanac(props.date) : null))
+
+/** 本地「今天」，跨零点自动刷新 */
+const todayKey = useToday()
+
+/** 选中日期距今天数：非法日期返回 null，不渲染该行 */
+const dayDistance = computed(() =>
+  props.date ? describeDayDistance(props.date, todayKey.value) : null
+)
 
 /** 基础信息栅格 */
 const facts = computed<FactItem[]>(() => {
@@ -129,19 +139,25 @@ watch(
 
       <div v-if="almanac" class="flex flex-col gap-4">
         <div class="flex items-start gap-3">
-          <span class="text-4xl leading-none font-semibold tabular-nums">
+          <span class="num text-4xl leading-none font-semibold">
             {{ almanac.day }}
           </span>
           <div class="flex min-w-0 flex-col gap-1">
-            <p class="text-sm font-medium">
+            <p class="text-heading">
               {{ almanac.date }} {{ almanac.weekdayLabel }}
             </p>
             <div class="flex flex-wrap items-center gap-1.5">
-              <span class="text-muted-foreground text-xs">
+              <span class="text-muted-foreground text-caption">
                 {{ almanac.lunarFull }}
               </span>
               <Badge variant="secondary">{{ almanac.yearLabel }}</Badge>
             </div>
+            <p
+              v-if="dayDistance"
+              class="text-caption text-muted-foreground num"
+            >
+              {{ dayDistance.text }}
+            </p>
           </div>
         </div>
 
@@ -150,18 +166,22 @@ watch(
         <div
           role="tablist"
           aria-label="日期详情分类"
-          class="bg-muted ring-foreground/5 flex w-fit flex-wrap items-center rounded-lg p-1 ring-1"
+          class="bg-muted flex w-fit flex-wrap items-center gap-1 rounded-lg p-1"
         >
           <Button
             id="day-detail-tab-basic"
             role="tab"
             size="sm"
-            class="transition-all duration-200"
-            :variant="activeTab === 'basic' ? 'secondary' : 'ghost'"
+            variant="ghost"
+            class="rounded-md transition-all duration-200"
             :aria-selected="activeTab === 'basic'"
             :tabindex="activeTab === 'basic' ? 0 : -1"
             aria-controls="day-detail-panel-basic"
-            :class="activeTab === 'basic' ? 'shadow-soft' : ''"
+            :class="
+              activeTab === 'basic'
+                ? 'bg-card text-foreground shadow-soft'
+                : 'text-muted-foreground hover:text-foreground'
+            "
             @click="activeTab = 'basic'"
           >
             基础
@@ -170,12 +190,16 @@ watch(
             id="day-detail-tab-almanac"
             role="tab"
             size="sm"
-            class="transition-all duration-200"
-            :variant="activeTab === 'almanac' ? 'secondary' : 'ghost'"
+            variant="ghost"
+            class="rounded-md transition-all duration-200"
             :aria-selected="activeTab === 'almanac'"
             :tabindex="activeTab === 'almanac' ? 0 : -1"
             aria-controls="day-detail-panel-almanac"
-            :class="activeTab === 'almanac' ? 'shadow-soft' : ''"
+            :class="
+              activeTab === 'almanac'
+                ? 'bg-card text-foreground shadow-soft'
+                : 'text-muted-foreground hover:text-foreground'
+            "
             @click="activeTab = 'almanac'"
           >
             宜忌
@@ -184,12 +208,16 @@ watch(
             id="day-detail-tab-positions"
             role="tab"
             size="sm"
-            class="transition-all duration-200"
-            :variant="activeTab === 'positions' ? 'secondary' : 'ghost'"
+            variant="ghost"
+            class="rounded-md transition-all duration-200"
             :aria-selected="activeTab === 'positions'"
             :tabindex="activeTab === 'positions' ? 0 : -1"
             aria-controls="day-detail-panel-positions"
-            :class="activeTab === 'positions' ? 'shadow-soft' : ''"
+            :class="
+              activeTab === 'positions'
+                ? 'bg-card text-foreground shadow-soft'
+                : 'text-muted-foreground hover:text-foreground'
+            "
             @click="activeTab = 'positions'"
           >
             神位
@@ -198,30 +226,38 @@ watch(
             id="day-detail-tab-countdowns"
             role="tab"
             size="sm"
-            class="transition-all duration-200"
-            :variant="activeTab === 'countdowns' ? 'secondary' : 'ghost'"
+            variant="ghost"
+            class="rounded-md transition-all duration-200"
             :aria-selected="activeTab === 'countdowns'"
             :tabindex="activeTab === 'countdowns' ? 0 : -1"
             aria-controls="day-detail-panel-countdowns"
-            :class="activeTab === 'countdowns' ? 'shadow-soft' : ''"
+            :class="
+              activeTab === 'countdowns'
+                ? 'bg-card text-foreground shadow-soft'
+                : 'text-muted-foreground hover:text-foreground'
+            "
             @click="activeTab = 'countdowns'"
           >
-            倒计日 {{ countdownRows.length }}
+            <span class="num">倒计日 {{ countdownRows.length }}</span>
           </Button>
           <Button
             v-if="eventRows.length > 0"
             id="day-detail-tab-events"
             role="tab"
             size="sm"
-            class="transition-all duration-200"
-            :variant="activeTab === 'events' ? 'secondary' : 'ghost'"
+            variant="ghost"
+            class="rounded-md transition-all duration-200"
             :aria-selected="activeTab === 'events'"
             :tabindex="activeTab === 'events' ? 0 : -1"
             aria-controls="day-detail-panel-events"
-            :class="activeTab === 'events' ? 'shadow-soft' : ''"
+            :class="
+              activeTab === 'events'
+                ? 'bg-card text-foreground shadow-soft'
+                : 'text-muted-foreground hover:text-foreground'
+            "
             @click="activeTab = 'events'"
           >
-            日程 {{ eventRows.length }}
+            <span class="num">日程 {{ eventRows.length }}</span>
           </Button>
         </div>
 
@@ -239,10 +275,10 @@ watch(
               :key="fact.label"
               class="rounded-md border p-2"
             >
-              <p class="text-muted-foreground text-xs">
+              <p class="text-muted-foreground text-caption">
                 {{ fact.label }}
               </p>
-              <p class="text-sm">{{ fact.value }}</p>
+              <p class="text-body num">{{ fact.value }}</p>
             </div>
           </div>
         </div>
@@ -256,7 +292,7 @@ watch(
           :class="{ 'animate-tab-in': activeTab === 'almanac' }"
         >
           <div class="flex flex-col gap-1.5">
-            <h3 class="text-sm font-medium">宜</h3>
+            <h3 class="text-heading">宜</h3>
             <div
               v-if="yiItems.length > 0"
               class="flex flex-wrap items-center gap-1.5"
@@ -265,11 +301,11 @@ watch(
                 {{ item }}
               </Badge>
             </div>
-            <p v-else class="text-muted-foreground text-xs">—</p>
+            <p v-else class="text-muted-foreground text-caption">—</p>
           </div>
 
           <div class="flex flex-col gap-1.5">
-            <h3 class="text-sm font-medium">忌</h3>
+            <h3 class="text-heading">忌</h3>
             <div
               v-if="jiItems.length > 0"
               class="flex flex-wrap items-center gap-1.5"
@@ -278,7 +314,7 @@ watch(
                 {{ item }}
               </Badge>
             </div>
-            <p v-else class="text-muted-foreground text-xs">—</p>
+            <p v-else class="text-muted-foreground text-caption">—</p>
           </div>
         </div>
 
@@ -290,17 +326,17 @@ watch(
           class="flex flex-col gap-3 pt-1"
           :class="{ 'animate-tab-in': activeTab === 'positions' }"
         >
-          <h3 class="text-sm font-medium">神位方位</h3>
+          <h3 class="text-heading">神位方位</h3>
           <div class="grid grid-cols-2 gap-2 sm:grid-cols-5">
             <div
               v-for="position in positions"
               :key="position.label"
               class="rounded-md border p-2"
             >
-              <p class="text-muted-foreground text-xs">
+              <p class="text-muted-foreground text-caption">
                 {{ position.label }}
               </p>
-              <p class="text-sm">{{ position.value }}</p>
+              <p class="text-body">{{ position.value }}</p>
             </div>
           </div>
         </div>
@@ -314,8 +350,8 @@ watch(
           :class="{ 'animate-tab-in': activeTab === 'countdowns' }"
         >
           <div class="flex items-center justify-between gap-2">
-            <h3 class="text-sm font-medium">该日倒计日</h3>
-            <span class="text-muted-foreground text-xs">
+            <h3 class="text-heading">该日倒计日</h3>
+            <span class="text-muted-foreground text-caption num">
               共 {{ countdownRows.length }} 个
             </span>
           </div>
@@ -325,7 +361,7 @@ watch(
               v-for="row in countdownRows"
               :key="row.item.id"
               type="button"
-              class="hover:bg-muted flex w-full items-center gap-2 rounded-md border p-2 text-left transition-colors"
+              class="hover:bg-muted/50 flex w-full items-center gap-2 rounded-md border p-2 text-left transition-colors"
               @click="emit('open-countdown', row.item)"
             >
               <CalendarDays
@@ -335,17 +371,16 @@ watch(
               <span class="min-w-0 flex-1 truncate text-sm">
                 {{ row.item.title }}
               </span>
-              <span class="text-muted-foreground shrink-0 text-xs">
+              <span class="text-muted-foreground text-caption num shrink-0">
                 {{ row.remainingLabel }}
               </span>
             </button>
           </div>
-          <div
-            v-else
-            class="text-muted-foreground flex flex-col items-center gap-2 py-6"
-          >
-            <CalendarDays class="size-8 opacity-40" aria-hidden="true" />
-            <p class="text-xs">这一天没有倒计日</p>
+          <div v-else class="empty-state text-muted-foreground py-6">
+            <span class="empty-state-icon">
+              <CalendarDays class="size-5" aria-hidden="true" />
+            </span>
+            <p class="text-body">这一天没有倒计日</p>
           </div>
         </div>
 
@@ -358,8 +393,8 @@ watch(
           :class="{ 'animate-tab-in': activeTab === 'events' }"
         >
           <div class="flex items-center justify-between gap-2">
-            <h3 class="text-sm font-medium">该日日程</h3>
-            <span class="text-muted-foreground text-xs">
+            <h3 class="text-heading">该日日程</h3>
+            <span class="text-muted-foreground text-caption num">
               共 {{ eventRows.length }} 个
             </span>
           </div>
@@ -374,11 +409,11 @@ watch(
                 class="text-water-deep size-4 shrink-0"
                 aria-hidden="true"
               />
-              <span class="min-w-0 flex-1 truncate text-sm font-mono tabular-nums">
+              <span class="num min-w-0 flex-1 truncate font-mono text-sm">
                 {{ formatDrinkTime(row.startAt) }}
               </span>
               <span
-                class="text-muted-foreground shrink-0 font-mono text-xs tabular-nums"
+                class="text-muted-foreground text-caption num shrink-0 font-mono"
               >
                 {{ formatWaterAmount(row.amountMl) }}
               </span>
@@ -387,7 +422,7 @@ watch(
         </div>
       </div>
 
-      <p v-else class="text-muted-foreground py-6 text-center text-sm">
+      <p v-else class="text-muted-foreground text-body py-6 text-center">
         无法获取该日期的信息
       </p>
 

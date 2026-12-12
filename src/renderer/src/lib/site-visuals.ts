@@ -77,12 +77,12 @@ export function siteInitials(name: string): string {
  * 索引由 seed（建议使用站点 url）确定性决定，同域名始终同色。
  */
 const SITE_ACCENTS: readonly string[] = [
-  'bg-sky-500/10 text-sky-700 ring-1 ring-sky-500/15 dark:bg-sky-500/15 dark:text-sky-300 dark:ring-sky-400/20',
-  'bg-emerald-500/10 text-emerald-700 ring-1 ring-emerald-500/15 dark:bg-emerald-500/15 dark:text-emerald-300 dark:ring-emerald-400/20',
-  'bg-amber-500/10 text-amber-700 ring-1 ring-amber-500/15 dark:bg-amber-500/15 dark:text-amber-300 dark:ring-amber-400/20',
-  'bg-rose-500/10 text-rose-700 ring-1 ring-rose-500/15 dark:bg-rose-500/15 dark:text-rose-300 dark:ring-rose-400/20',
-  'bg-teal-500/10 text-teal-700 ring-1 ring-teal-500/15 dark:bg-teal-500/15 dark:text-teal-300 dark:ring-teal-400/20',
-  'bg-indigo-500/10 text-indigo-700 ring-1 ring-indigo-500/15 dark:bg-indigo-500/15 dark:text-indigo-300 dark:ring-indigo-400/20'
+  'bg-primary/10 text-primary ring-1 ring-primary/20',
+  'bg-info/10 text-info ring-1 ring-info/20',
+  'bg-warning/10 text-warning ring-1 ring-warning/20',
+  'bg-success/10 text-success ring-1 ring-success/20',
+  'bg-down/10 text-down ring-1 ring-down/20',
+  'bg-chart-4/10 text-chart-4 ring-1 ring-chart-4/20'
 ]
 
 /** 确定性哈希：逐字符累积，同 seed 结果稳定 */

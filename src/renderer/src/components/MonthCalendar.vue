@@ -47,8 +47,8 @@ const WEEKDAY_LABELS = ['一', '二', '三', '四', '五', '六', '日']
 
 /** 节假日标签样式（显式映射静态类名，避免动态拼接） */
 const TAG_STYLES: Record<HolidayType, string> = {
-  holiday: 'bg-red-100 text-red-600 dark:bg-red-950/60 dark:text-red-300',
-  workday: 'bg-blue-100 text-blue-600 dark:bg-blue-950/60 dark:text-blue-300'
+  holiday: 'bg-holiday/12 text-holiday',
+  workday: 'bg-info/12 text-info'
 }
 
 /** 节假日标签文案：休=法定休假，班=调休补班 */
@@ -152,8 +152,8 @@ function visibleHolidayName(date: string): string {
 }
 
 /**
- * 日期数字是否标红：法定假期优先标红，调休补班不标红，
- * 其余周末（列索引 5、6）标红
+ * 日期数字是否需要强调：法定假期优先强调，调休补班不强调，
+ * 其余周末（列索引 5、6）强调
  */
 function shouldMarkRed(cell: MonthCell, index: number): boolean {
   const type = holidayOf(cell.date)?.type
@@ -162,20 +162,23 @@ function shouldMarkRed(cell: MonthCell, index: number): boolean {
   return isWeekend(index)
 }
 
-/** 日期数字样式：选中用前景色，法定假期与周末标红 */
+/** 日期数字样式：今天落在假期/周末时同样用红色，其余今天用主色；假期与周末选中后仍保持红色 */
 function dayClass(cell: MonthCell, index: number): string[] {
   if (!cell.inMonth) return []
-  if (isSelected(cell.date)) return ['text-primary-foreground']
-  return shouldMarkRed(cell, index) ? ['text-red-600 dark:text-red-400'] : []
+  const isRestDay = shouldMarkRed(cell, index)
+  if (cell.date === todayKey.value) {
+    return isRestDay
+      ? ['text-holiday font-semibold']
+      : ['text-primary font-semibold']
+  }
+  return isRestDay ? ['text-holiday'] : []
 }
 
-/** 节日名称样式：选中用前景色，法定休假标红，补位日期弱化 */
+/** 节日名称样式：法定休假始终用假期红色（含选中态），其余选中用前景色 */
 function holidayNameClass(cell: MonthCell): string[] {
   if (!cell.inMonth) return ['text-muted-foreground/60']
-  if (isSelected(cell.date)) return ['text-primary-foreground']
-  return isHolidayDate(cell.date)
-    ? ['text-red-600 dark:text-red-400']
-    : ['text-muted-foreground']
+  if (isHolidayDate(cell.date)) return ['text-holiday']
+  return isSelected(cell.date) ? ['text-foreground'] : ['text-muted-foreground']
 }
 
 /** 某日全部倒计日 */
@@ -200,13 +203,10 @@ const COUNTDOWN_ITEM_CLASS = [
   'focus-visible:ring-1 focus-visible:ring-primary focus-visible:outline-none'
 ]
 
-/** 倒计日条目样式：选中态用前景色浅底，普通态用主色浅底 */
+/** 倒计日条目样式：选中态主色描边浅底，普通态用主色浅底 */
 function countdownClass(cell: MonthCell): string[] {
   return isSelected(cell.date)
-    ? [
-        ...COUNTDOWN_ITEM_CLASS,
-        'bg-primary-foreground/20 text-primary-foreground'
-      ]
+    ? [...COUNTDOWN_ITEM_CLASS, 'bg-primary/15 text-primary']
     : [...COUNTDOWN_ITEM_CLASS, 'bg-primary/10 text-primary']
 }
 
@@ -218,18 +218,15 @@ function eventsOf(date: string): CalendarEvent[] {
 /** 事件胶囊基础样式：水滴图标 + 文案单行 */
 const EVENT_BADGE_CLASS = [
   'flex w-full min-w-0 items-center gap-1 rounded px-1',
-  'text-[10px] leading-4',
+  'num text-[10px] leading-4',
   'cursor-pointer',
   'focus-visible:ring-1 focus-visible:ring-primary focus-visible:outline-none'
 ]
 
-/** 事件胶囊样式：选中态反色，普通态用喝水浅底 */
+/** 事件胶囊样式：选中态用卡片底，普通态用喝水浅底 */
 function eventBadgeClass(cell: MonthCell): string[] {
   return isSelected(cell.date)
-    ? [
-        ...EVENT_BADGE_CLASS,
-        'bg-primary-foreground/20 text-primary-foreground'
-      ]
+    ? [...EVENT_BADGE_CLASS, 'bg-card text-water-deep']
     : [...EVENT_BADGE_CLASS, 'bg-water-surface/60 text-water-deep']
 }
 
@@ -292,12 +289,9 @@ function cellClass(cell: MonthCell, index: number): string[] {
     'relative flex min-h-[88px] flex-col items-start gap-0.5',
     'overflow-hidden rounded-lg border border-transparent p-1.5 text-left transition-all duration-200',
     cell.inMonth ? '' : 'text-muted-foreground/50',
-    !selected ? 'hover:border-foreground/10 hover:bg-muted' : '',
+    !selected ? 'hover:bg-accent' : '',
     cell.inMonth && isWeekend(index) && !selected ? 'bg-muted/40' : '',
-    cell.inMonth && cell.date === todayKey.value && !selected
-      ? 'ring-1 ring-primary/60'
-      : '',
-    selected ? 'bg-primary text-primary-foreground shadow-soft' : ''
+    selected ? 'bg-accent ring-primary/40 ring-2' : ''
   ]
 }
 </script>
@@ -314,7 +308,7 @@ function cellClass(cell: MonthCell, index: number): string[] {
         >
           <ChevronLeft />
         </Button>
-        <span class="min-w-[8.5rem] text-center text-sm font-medium">
+        <span class="num min-w-[8.5rem] text-center text-sm font-medium">
           {{ monthLabel }}
         </span>
         <Button
@@ -353,21 +347,13 @@ function cellClass(cell: MonthCell, index: number): string[] {
         @click="handleCellClick(cell)"
         @contextmenu.prevent="handleContextMenu(cell, $event)"
       >
-        <span
-          class="text-xs font-medium tabular-nums"
-          :class="dayClass(cell, index)"
-        >
+        <span class="num text-xs font-medium" :class="dayClass(cell, index)">
           {{ cell.day }}
         </span>
 
         <span
           v-if="lunarLabelOf(cell.date) && !visibleHolidayName(cell.date)"
-          class="w-full min-w-0 truncate text-[10px] leading-4"
-          :class="
-            isSelected(cell.date)
-              ? 'text-primary-foreground/80'
-              : 'text-muted-foreground'
-          "
+          class="text-muted-foreground w-full min-w-0 truncate text-[10px] leading-4"
         >
           {{ lunarLabelOf(cell.date) }}
         </span>
@@ -422,11 +408,9 @@ function cellClass(cell: MonthCell, index: number): string[] {
           </span>
           <span
             v-if="hiddenCountdownCount(cell.date) > 0"
-            class="text-[10px] leading-4 font-medium"
+            class="num text-[10px] leading-4 font-medium"
             :class="
-              isSelected(cell.date)
-                ? 'text-primary-foreground/80'
-                : 'text-muted-foreground'
+              isSelected(cell.date) ? 'text-primary' : 'text-muted-foreground'
             "
           >
             +{{ hiddenCountdownCount(cell.date) }}

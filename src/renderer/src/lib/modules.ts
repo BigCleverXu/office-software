@@ -7,6 +7,7 @@ import {
   CalendarDays,
   CloudSun,
   Coins,
+  FileCog,
   FolderSearch,
   Gamepad2,
   GlassWater,
@@ -19,6 +20,7 @@ import {
 import type { AppModuleId } from '@shared/navigation'
 import AlarmPanel from '@/components/AlarmPanel.vue'
 import CalendarPanel from '@/components/CalendarPanel.vue'
+import ConvertPanel from '@/components/ConvertPanel.vue'
 import DevicesPanel from '@/components/DevicesPanel.vue'
 import FileSearchPanel from '@/components/FileSearchPanel.vue'
 import GamesPanel from '@/components/GamesPanel.vue'
@@ -109,6 +111,13 @@ export const MODULES: ModuleMeta[] = [
     description: '本地文件极速搜索，按类型筛选与预览',
     icon: FolderSearch,
     component: FileSearchPanel
+  },
+  {
+    id: 'convert',
+    label: '转换',
+    description: '图片、音视频与文档格式转换，本地离线完成',
+    icon: FileCog,
+    component: ConvertPanel
   },
   {
     id: 'devices',

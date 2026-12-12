@@ -9,7 +9,7 @@ const props = withDefaults(
     height?: number
   }>(),
   {
-    color: 'currentColor',
+    color: 'var(--chart-1)',
     height: 32
   }
 )

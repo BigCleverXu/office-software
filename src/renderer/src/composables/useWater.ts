@@ -1,7 +1,7 @@
 import { onMounted, ref, watch } from 'vue'
 import type { ComputedRef, Ref } from 'vue'
 import { DEFAULT_WATER_SETTINGS } from '@shared/water'
-import type { WaterApi, WaterState, WaterSyncResult } from '@shared/water'
+import type { WaterApi, WaterState } from '@shared/water'
 import { useToday } from '@/composables/useToday'
 
 export interface UseWater {
@@ -16,7 +16,6 @@ export interface UseWater {
   addCup: () => Promise<WaterState | null>
   setCupMl: (ml: number) => Promise<boolean>
   removeLast: () => Promise<void>
-  syncCalendar: () => Promise<WaterSyncResult | null>
   refresh: () => Promise<void>
 }
 
@@ -105,21 +104,6 @@ export function useWater(): UseWater {
     }
   }
 
-  const syncCalendar = async (): Promise<WaterSyncResult | null> => {
-    try {
-      const result = await getApi().syncCalendar()
-      if (!result.ok) {
-        error.value = result.message || '同步失败，请稍后重试'
-        return result
-      }
-      error.value = ''
-      return result
-    } catch {
-      error.value = '同步到应用日历失败，请稍后重试'
-      return null
-    }
-  }
-
   onMounted(() => {
     void refresh()
   })
@@ -132,7 +116,6 @@ export function useWater(): UseWater {
     addCup,
     setCupMl,
     removeLast,
-    syncCalendar,
     refresh
   }
 }

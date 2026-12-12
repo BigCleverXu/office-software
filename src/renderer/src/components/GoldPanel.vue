@@ -246,7 +246,7 @@ const FOOTER_TEXT =
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex min-w-0 items-center gap-2">
             <h1 class="text-sm font-semibold tracking-tight">积存金</h1>
-            <span class="truncate text-xs" :class="statusTone">
+            <span class="text-caption truncate" :class="statusTone">
               {{ updatedText }}
             </span>
           </div>
@@ -275,7 +275,7 @@ const FOOTER_TEXT =
 
         <div
           v-if="showBanner"
-          class="border-destructive/30 bg-destructive/5 text-destructive flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-2 text-xs"
+          class="border-destructive/30 bg-destructive/10 text-destructive text-caption flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-2"
         >
           <span class="flex min-w-0 items-center gap-2">
             <AlertCircle class="size-3.5 shrink-0" aria-hidden="true" />
@@ -328,33 +328,33 @@ const FOOTER_TEXT =
           <div class="stagger-list grid gap-4 lg:grid-cols-2">
             <Card class="shadow-soft min-w-0">
               <CardContent class="flex flex-col gap-3 px-5 py-4">
-                <span class="text-muted-foreground text-xs">
+                <span class="text-caption text-muted-foreground">
                   {{ GOLD_NAMES.au9999 }}
                 </span>
 
                 <div class="flex flex-wrap items-baseline gap-2">
                   <span
-                    class="font-mono text-4xl font-semibold break-words tabular-nums"
+                    class="num text-2xl font-semibold break-words"
                     :class="auTone"
                   >
                     {{ auPriceText }}
                   </span>
-                  <span class="text-muted-foreground text-xs">
+                  <span class="text-caption text-muted-foreground">
                     {{ GOLD_UNITS.au9999 }}
                   </span>
                 </div>
 
-                <div class="flex flex-wrap items-center gap-3 text-sm">
-                  <span class="font-mono tabular-nums" :class="auTone">
+                <div class="text-caption flex flex-wrap items-center gap-3">
+                  <span class="num" :class="auTone">
                     {{ auChangeText }}
                   </span>
-                  <span class="font-mono tabular-nums" :class="auTone">
+                  <span class="num" :class="auTone">
                     {{ auChangePercentText }}
                   </span>
                 </div>
 
                 <dl
-                  class="grid grid-cols-2 gap-x-4 gap-y-2 border-t border-border/60 pt-3 text-xs sm:grid-cols-4"
+                  class="border-border/60 text-caption grid grid-cols-2 gap-x-4 gap-y-2 border-t pt-3 sm:grid-cols-4"
                 >
                   <div
                     v-for="item in auDetails"
@@ -362,7 +362,7 @@ const FOOTER_TEXT =
                     class="flex min-w-0 flex-col gap-0.5"
                   >
                     <dt class="text-muted-foreground">{{ item.label }}</dt>
-                    <dd class="truncate font-mono tabular-nums">
+                    <dd class="num truncate">
                       {{ item.value }}
                     </dd>
                   </div>
@@ -378,30 +378,27 @@ const FOOTER_TEXT =
               >
                 <CardContent class="flex flex-col gap-2 px-5 py-4">
                   <div class="flex items-baseline justify-between gap-2">
-                    <span class="text-muted-foreground text-xs">
+                    <span class="text-caption text-muted-foreground">
                       {{ quote.name }}
                     </span>
-                    <span class="text-muted-foreground text-xs">
+                    <span class="text-caption text-muted-foreground">
                       {{ quote.unit }}
                     </span>
                   </div>
                   <div class="flex flex-wrap items-baseline gap-3">
                     <span
-                      class="font-mono text-2xl font-semibold break-words tabular-nums"
+                      class="num text-2xl font-semibold break-words"
                       :class="quote.tone"
                     >
                       {{ quote.price }}
                     </span>
-                    <span
-                      class="font-mono text-sm tabular-nums"
-                      :class="quote.tone"
-                    >
+                    <span class="num text-sm" :class="quote.tone">
                       {{ quote.changePercent }}
                     </span>
                   </div>
                   <p
                     v-if="quote.note"
-                    class="text-muted-foreground text-xs break-words"
+                    class="text-caption text-muted-foreground break-words"
                   >
                     人民币参考价 {{ quote.note }}
                   </p>
@@ -417,7 +414,7 @@ const FOOTER_TEXT =
                   <span class="text-sm font-medium">我的持仓</span>
                   <span
                     v-if="held"
-                    class="text-muted-foreground text-xs break-words"
+                    class="text-caption text-muted-foreground break-words"
                   >
                     {{ formatGrams(summary.grams) }} 克 · 成本
                     {{ costPerGramText }} 元/克
@@ -434,17 +431,20 @@ const FOOTER_TEXT =
                 </Button>
               </div>
 
-              <div v-if="held" class="grid grid-cols-2 gap-3 sm:grid-cols-3">
+              <div
+                v-if="held"
+                class="bg-muted/40 grid grid-cols-2 gap-3 rounded-lg p-3 sm:grid-cols-3"
+              >
                 <div
                   v-for="metric in metrics"
                   :key="metric.label"
                   class="flex min-w-0 flex-col gap-0.5"
                 >
-                  <span class="text-muted-foreground text-xs">
+                  <span class="text-caption text-muted-foreground">
                     {{ metric.label }}
                   </span>
                   <span
-                    class="font-mono text-sm font-semibold break-words tabular-nums"
+                    class="num text-sm font-semibold break-words"
                     :class="metric.tone"
                   >
                     {{ metric.value }}
@@ -456,7 +456,7 @@ const FOOTER_TEXT =
                 v-else
                 class="flex flex-col gap-3 py-1 sm:flex-row sm:items-center sm:justify-between"
               >
-                <p class="text-muted-foreground text-xs">
+                <p class="text-caption text-muted-foreground">
                   填写持有克数与成本后自动统计盈亏
                 </p>
                 <Button
@@ -476,7 +476,7 @@ const FOOTER_TEXT =
     </div>
 
     <footer
-      class="bg-muted/30 text-muted-foreground border-t px-6 py-2 text-xs"
+      class="bg-muted/40 border-border text-caption text-muted-foreground border-t px-6 py-2"
     >
       {{ FOOTER_TEXT }}
     </footer>

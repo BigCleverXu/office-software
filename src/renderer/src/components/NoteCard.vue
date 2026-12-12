@@ -32,21 +32,19 @@ const emit = defineEmits<{
 /** 便签颜色对应的卡片边框与背景（显式列出，避免动态拼接类名） */
 const COLOR_STYLES: Record<NoteColor, string> = {
   default: 'border-border bg-card',
-  yellow:
-    'border-yellow-200 bg-yellow-50 dark:border-yellow-900/60 dark:bg-yellow-950/40',
-  green:
-    'border-green-200 bg-green-50 dark:border-green-900/60 dark:bg-green-950/40',
-  blue: 'border-blue-200 bg-blue-50 dark:border-blue-900/60 dark:bg-blue-950/40',
-  pink: 'border-pink-200 bg-pink-50 dark:border-pink-900/60 dark:bg-pink-950/40'
+  yellow: 'border-warning/25 bg-warning/10',
+  green: 'border-success/25 bg-success/10',
+  blue: 'border-info/25 bg-info/10',
+  pink: 'border-primary/25 bg-primary/10'
 }
 
 /** 便签颜色对应的圆点标识 */
 const COLOR_DOT_STYLES: Record<NoteColor, string> = {
   default: 'bg-muted-foreground/40',
-  yellow: 'bg-yellow-400',
-  green: 'bg-green-500',
-  blue: 'bg-blue-500',
-  pink: 'bg-pink-400'
+  yellow: 'bg-warning',
+  green: 'bg-success',
+  blue: 'bg-info',
+  pink: 'bg-primary'
 }
 
 const cardClass = computed(() => {
@@ -98,7 +96,7 @@ const updatedAtLabel = computed(() => formatUpdatedAt(props.note.updatedAt))
 
 <template>
   <article
-    class="card-interactive shadow-soft group flex h-full flex-col gap-2 rounded-xl border p-3 transition-colors"
+    class="card-interactive shadow-soft group flex h-full flex-col gap-2 rounded-lg border p-3 transition-colors"
     :class="cardClass"
     v-bind="selectionAttrs"
     @click="handleToggleSelect"
@@ -125,10 +123,10 @@ const updatedAtLabel = computed(() => formatUpdatedAt(props.note.updatedAt))
         aria-hidden="true"
       />
       <div class="flex min-w-0 flex-1 items-center gap-1.5">
-        <h3 class="truncate text-sm font-medium">{{ title }}</h3>
+        <h3 class="text-heading truncate">{{ title }}</h3>
         <Pin
           v-if="note.pinned"
-          class="size-3.5 shrink-0 opacity-70"
+          class="text-primary size-3.5 shrink-0"
           aria-hidden="true"
         />
       </div>
@@ -143,7 +141,7 @@ const updatedAtLabel = computed(() => formatUpdatedAt(props.note.updatedAt))
 
     <span
       v-else-if="note.category.trim() !== ''"
-      class="inline-flex w-fit items-center gap-1 self-start rounded-full bg-foreground/5 px-2 py-0.5 text-[11px] leading-none"
+      class="bg-secondary text-secondary-foreground text-2xs inline-flex w-fit items-center gap-1 self-start rounded-full px-2 py-0.5 leading-none"
     >
       <Tag class="size-3 shrink-0" aria-hidden="true" />
       <span class="max-w-32 truncate">{{ note.category.trim() }}</span>
@@ -151,13 +149,13 @@ const updatedAtLabel = computed(() => formatUpdatedAt(props.note.updatedAt))
 
     <p
       v-if="hasContent"
-      class="line-clamp-3 text-sm break-words whitespace-pre-line opacity-80"
+      class="text-body line-clamp-3 break-words whitespace-pre-line opacity-80"
     >
       {{ note.content }}
     </p>
 
     <footer class="mt-auto flex items-center justify-between gap-2 pt-1">
-      <span class="text-muted-foreground text-xs">
+      <span class="text-muted-foreground text-caption num">
         更新于 {{ updatedAtLabel }}
       </span>
 

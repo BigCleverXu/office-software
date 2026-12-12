@@ -199,7 +199,7 @@ const hourlySeries = computed<CurveSeries[]>(() => {
       key: 'temperature',
       label: '温度',
       values: hourly.value.map((point) => point.temperature),
-      color: 'var(--color-weather-sun)',
+      color: 'var(--chart-2)',
       area: true,
       showValues: true
     }
@@ -217,14 +217,14 @@ const dailySeries = computed<CurveSeries[]>(() => {
       key: 'max',
       label: '最高温',
       values: daily.value.map((day) => day.temperatureMax),
-      color: 'var(--color-weather-sun)',
+      color: 'var(--chart-2)',
       showValues: true
     },
     {
       key: 'min',
       label: '最低温',
       values: daily.value.map((day) => day.temperatureMin),
-      color: 'var(--color-weather-rain)',
+      color: 'var(--primary)',
       showValues: true
     }
   ]
@@ -336,12 +336,15 @@ onUnmounted(() => {
         <span class="truncate text-sm font-medium">
           {{ cities.length > 0 ? (currentCity?.name ?? '--') : '未选择地区' }}
         </span>
-        <span v-if="switching" class="text-muted-foreground truncate text-xs">
+        <span
+          v-if="switching"
+          class="text-caption text-muted-foreground truncate"
+        >
           正在获取 {{ switchingCityName }} 天气…
         </span>
         <span
           v-else-if="snapshot"
-          class="text-muted-foreground truncate text-xs"
+          class="text-caption text-muted-foreground truncate"
         >
           {{ updatedLabel }}
         </span>
@@ -364,7 +367,7 @@ onUnmounted(() => {
 
     <div
       v-if="showBanner"
-      class="border-destructive/30 bg-destructive/5 text-destructive flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-2 text-xs"
+      class="border-destructive/30 bg-destructive/10 text-destructive text-caption flex flex-wrap items-center justify-between gap-2 rounded-xl border px-4 py-2"
     >
       <span class="flex min-w-0 items-center gap-2">
         <AlertCircle class="size-3.5 shrink-0" aria-hidden="true" />
@@ -419,7 +422,7 @@ onUnmounted(() => {
                 <p class="truncate text-sm font-medium">
                   {{ snapshot.city.name }}
                 </p>
-                <p class="text-muted-foreground truncate text-xs">
+                <p class="text-caption text-muted-foreground truncate">
                   {{ currentCityMeta }}
                 </p>
               </div>
@@ -433,10 +436,10 @@ onUnmounted(() => {
                 aria-hidden="true"
               />
               <div class="min-w-0">
-                <p class="text-5xl leading-none font-semibold tracking-tighter">
+                <p class="num text-display">
                   {{ currentTemperature }}
                 </p>
-                <p class="text-muted-foreground mt-1 text-xs">
+                <p class="text-caption text-muted-foreground mt-1">
                   {{ currentVisual.label }} · 体感 {{ apparentTemperature }}
                 </p>
               </div>
@@ -449,7 +452,7 @@ onUnmounted(() => {
                 class="flex min-w-0 flex-col gap-0.5"
               >
                 <dt
-                  class="text-muted-foreground flex items-center gap-1 text-[11px]"
+                  class="text-micro text-muted-foreground flex items-center gap-1"
                 >
                   <component
                     :is="metric.icon"
@@ -458,7 +461,7 @@ onUnmounted(() => {
                   />
                   {{ metric.label }}
                 </dt>
-                <dd class="truncate text-sm tabular-nums">
+                <dd class="num truncate text-sm">
                   {{ metric.value }}
                 </dd>
               </div>
@@ -474,7 +477,7 @@ onUnmounted(() => {
               class="size-6 animate-spin motion-reduce:animate-none"
               aria-hidden="true"
             />
-            <p class="text-muted-foreground text-xs">
+            <p class="text-muted-foreground text-caption">
               正在获取 {{ switchingCityName }} 天气…
             </p>
           </div>
@@ -497,10 +500,13 @@ onUnmounted(() => {
             />
           </div>
 
-          <p v-if="searchError" class="text-destructive mt-2 text-xs">
+          <p v-if="searchError" class="text-destructive text-caption mt-2">
             {{ searchError }}
           </p>
-          <p v-else-if="searching" class="text-muted-foreground mt-2 text-xs">
+          <p
+            v-else-if="searching"
+            class="text-muted-foreground text-caption mt-2"
+          >
             正在搜索…
           </p>
           <ul
@@ -525,7 +531,7 @@ onUnmounted(() => {
                 </span>
                 <span
                   v-if="row.meta"
-                  class="text-muted-foreground shrink-0 truncate text-xs"
+                  class="text-muted-foreground text-caption shrink-0 truncate"
                 >
                   {{ row.meta }}
                 </span>
@@ -539,7 +545,7 @@ onUnmounted(() => {
         >
           <div class="mb-2 flex items-center justify-between gap-2">
             <p class="text-sm font-medium">我的城市</p>
-            <span class="text-muted-foreground text-xs">
+            <span class="text-muted-foreground text-caption">
               {{ cities.length }} / {{ MAX_CITIES }}
             </span>
           </div>
@@ -551,7 +557,7 @@ onUnmounted(() => {
               class="group flex items-center gap-1 rounded-lg pr-1"
               :class="
                 row.city.id === activeCityId
-                  ? 'bg-accent text-accent-foreground'
+                  ? 'bg-primary/10 text-primary'
                   : 'hover:bg-muted/60'
               "
             >
@@ -574,7 +580,7 @@ onUnmounted(() => {
                 <span class="truncate text-sm">{{ row.city.name }}</span>
                 <span
                   v-if="row.meta"
-                  class="text-muted-foreground truncate text-xs"
+                  class="text-muted-foreground text-caption truncate"
                 >
                   {{ row.meta }}
                 </span>
@@ -595,7 +601,7 @@ onUnmounted(() => {
             <span class="empty-state-icon">
               <MapPin class="size-5" aria-hidden="true" />
             </span>
-            <p class="text-xs">搜索并固定一个地区吧</p>
+            <p class="text-caption">搜索并固定一个地区吧</p>
           </div>
         </section>
       </div>
@@ -608,13 +614,13 @@ onUnmounted(() => {
           >
             <template v-if="snapshot">
               <section
-                class="bg-card shadow-soft rounded-2xl border border-border/70 p-4"
+                class="bg-card border-border hover:bg-muted/40 rounded-lg border p-4"
               >
                 <div
                   class="mb-2 flex flex-wrap items-baseline justify-between gap-2"
                 >
-                  <p class="text-sm font-medium">未来 24 小时</p>
-                  <span class="text-muted-foreground text-xs">
+                  <p class="text-heading">未来 24 小时</p>
+                  <span class="text-muted-foreground text-caption">
                     温度与降水概率
                   </span>
                 </div>
@@ -630,18 +636,18 @@ onUnmounted(() => {
                   <span class="empty-state-icon">
                     <CloudOff class="size-5" aria-hidden="true" />
                   </span>
-                  <p class="text-xs">暂无逐时预报</p>
+                  <p class="text-caption">暂无逐时预报</p>
                 </div>
               </section>
 
               <section
-                class="bg-card shadow-soft rounded-2xl border border-border/70 p-4"
+                class="bg-card border-border hover:bg-muted/40 rounded-lg border p-4"
               >
                 <div
                   class="mb-2 flex flex-wrap items-baseline justify-between gap-2"
                 >
-                  <p class="text-sm font-medium">7 天预报</p>
-                  <span class="text-muted-foreground text-xs">
+                  <p class="text-heading">7 天预报</p>
+                  <span class="text-muted-foreground text-caption">
                     最高 / 最低温
                   </span>
                 </div>
@@ -665,9 +671,7 @@ onUnmounted(() => {
                     <span class="w-10 text-sm font-medium">
                       {{ day.weekday }}
                     </span>
-                    <span
-                      class="text-muted-foreground w-12 text-xs tabular-nums"
-                    >
+                    <span class="text-muted-foreground text-caption num w-12">
                       {{ day.dateLabel }}
                     </span>
                     <span class="flex min-w-0 flex-1 items-center gap-1.5">
@@ -682,12 +686,12 @@ onUnmounted(() => {
                       </span>
                     </span>
                     <span
-                      class="text-muted-foreground flex items-center gap-1 text-xs tabular-nums"
+                      class="text-muted-foreground text-caption num flex items-center gap-1"
                     >
                       <Droplets class="size-3" aria-hidden="true" />
                       {{ day.probability }}% · {{ day.sum }} mm
                     </span>
-                    <span class="w-16 text-right text-sm tabular-nums">
+                    <span class="num w-16 text-right text-sm">
                       <span class="font-medium">{{ day.max }}</span>
                       <span class="text-muted-foreground">
                         / {{ day.min }}
@@ -700,7 +704,7 @@ onUnmounted(() => {
                   <span class="empty-state-icon">
                     <CloudOff class="size-5" aria-hidden="true" />
                   </span>
-                  <p class="text-xs">暂无逐日预报</p>
+                  <p class="text-caption">暂无逐日预报</p>
                 </div>
               </section>
             </template>
@@ -735,7 +739,7 @@ onUnmounted(() => {
               class="size-6 animate-spin motion-reduce:animate-none"
               aria-hidden="true"
             />
-            <p class="text-muted-foreground text-xs">
+            <p class="text-muted-foreground text-caption">
               正在获取 {{ switchingCityName }} 天气…
             </p>
           </div>

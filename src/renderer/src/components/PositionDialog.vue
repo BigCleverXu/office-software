@@ -102,7 +102,7 @@ const handleSave = async (): Promise<void> => {
 
       <div class="flex flex-col gap-2 py-1">
         <div class="flex flex-col gap-1">
-          <span class="text-muted-foreground text-xs">持仓数量（股）</span>
+          <span class="text-caption text-muted-foreground">持仓数量（股）</span>
           <Input
             v-model="sharesText"
             type="text"
@@ -113,7 +113,7 @@ const handleSave = async (): Promise<void> => {
           />
         </div>
         <div class="flex flex-col gap-1">
-          <span class="text-muted-foreground text-xs">每股成本</span>
+          <span class="text-caption text-muted-foreground">每股成本</span>
           <Input
             v-model="costText"
             type="text"
@@ -123,7 +123,7 @@ const handleSave = async (): Promise<void> => {
             @keydown.enter="handleSave"
           />
         </div>
-        <p v-if="error" class="text-destructive text-sm">{{ error }}</p>
+        <p v-if="error" class="text-destructive text-caption">{{ error }}</p>
       </div>
 
       <DialogFooter>

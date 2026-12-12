@@ -39,7 +39,9 @@ const visibleItems = computed(() =>
 <template>
   <Card class="card-interactive shadow-soft">
     <CardHeader class="flex flex-row items-center justify-between gap-2">
-      <CardTitle class="min-w-0 truncate">{{ view.name }}</CardTitle>
+      <CardTitle class="text-heading min-w-0 truncate">
+        {{ view.name }}
+      </CardTitle>
       <Badge variant="secondary" class="shrink-0">
         {{ view.total }}
       </Badge>
@@ -47,13 +49,16 @@ const visibleItems = computed(() =>
 
     <CardContent>
       <div v-if="view.error" class="flex items-center gap-2">
-        <p class="text-destructive text-sm">{{ view.error }}</p>
+        <p class="text-destructive text-caption">{{ view.error }}</p>
         <Button variant="ghost" size="sm" @click="emit('refresh')">
           重试
         </Button>
       </div>
 
-      <p v-else-if="view.total === 0" class="text-muted-foreground text-sm">
+      <p
+        v-else-if="view.total === 0"
+        class="text-muted-foreground text-caption"
+      >
         暂无内容
       </p>
 
@@ -67,9 +72,7 @@ const visibleItems = computed(() =>
             rel="noopener noreferrer"
             class="group hover:bg-muted/60 flex gap-2 rounded-lg px-2 py-2 transition-colors"
           >
-            <span
-              class="text-muted-foreground w-5 shrink-0 text-xs tabular-nums"
-            >
+            <span class="text-muted-foreground text-micro num w-5 shrink-0">
               {{ index + 1 }}
             </span>
             <span class="flex min-w-0 flex-1 flex-col gap-0.5">
@@ -80,13 +83,13 @@ const visibleItems = computed(() =>
               </span>
               <span
                 v-if="item.content"
-                class="text-muted-foreground text-xs line-clamp-2"
+                class="text-muted-foreground text-caption line-clamp-2"
               >
                 {{ item.content }}
               </span>
               <span
                 v-if="item.publishTime"
-                class="text-muted-foreground text-xs"
+                class="text-muted-foreground text-micro"
               >
                 {{ item.publishTime }}
               </span>

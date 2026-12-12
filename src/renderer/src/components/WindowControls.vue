@@ -27,7 +27,7 @@ const close = (): void => {
     <button
       type="button"
       aria-label="最小化"
-      class="hover:bg-muted flex w-12 items-center justify-center transition-colors"
+      class="text-muted-foreground hover:bg-muted hover:text-foreground flex w-12 items-center justify-center transition-colors"
       @click="minimize"
     >
       <Minus class="size-4" />
@@ -35,7 +35,7 @@ const close = (): void => {
     <button
       type="button"
       aria-label="最大化"
-      class="hover:bg-muted flex w-12 items-center justify-center transition-colors"
+      class="text-muted-foreground hover:bg-muted hover:text-foreground flex w-12 items-center justify-center transition-colors"
       @click="toggleMaximize"
     >
       <Square class="size-3.5" />
@@ -43,7 +43,7 @@ const close = (): void => {
     <button
       type="button"
       aria-label="关闭"
-      class="hover:bg-destructive hover:text-destructive-foreground flex w-12 items-center justify-center transition-colors"
+      class="text-muted-foreground hover:bg-destructive hover:text-background flex w-12 items-center justify-center transition-colors"
       @click="close"
     >
       <X class="size-4" />

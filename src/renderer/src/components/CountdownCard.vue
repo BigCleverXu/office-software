@@ -42,22 +42,22 @@ const dateLabel = computed(() => {
 
 <template>
   <article
-    class="bg-card flex flex-col gap-2 rounded-xl border p-3 transition-colors card-interactive shadow-soft h-full"
+    class="bg-card card-interactive shadow-soft flex h-full flex-col gap-2 rounded-lg border p-3 transition-colors"
     :class="{ 'opacity-60': isPast }"
   >
     <header class="flex items-start justify-between gap-2">
-      <h3 class="min-w-0 flex-1 truncate text-sm font-medium">
+      <h3 class="text-heading min-w-0 flex-1 truncate">
         {{ countdown.title }}
       </h3>
       <span
-        class="shrink-0 text-sm"
+        class="num shrink-0 text-heading"
         :class="isPast ? 'text-muted-foreground' : 'text-primary font-semibold'"
       >
         {{ statusLabel }}
       </span>
     </header>
 
-    <p class="text-muted-foreground text-xs">{{ dateLabel }}</p>
+    <p class="text-muted-foreground text-caption num">{{ dateLabel }}</p>
 
     <footer class="mt-auto flex items-center justify-end gap-0.5 pt-1">
       <Tooltip>

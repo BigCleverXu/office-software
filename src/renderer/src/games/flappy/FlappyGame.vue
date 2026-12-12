@@ -497,7 +497,7 @@ onUnmounted(() => {
     </header>
 
     <div
-      class="relative touch-none select-none overflow-hidden rounded-2xl border border-border/70 bg-card shadow-soft outline-none focus-visible:ring-2 focus-visible:ring-ring/60"
+      class="relative touch-none select-none overflow-hidden rounded-2xl border border-border/70 bg-card shadow-soft outline-none focus-visible:ring-2 focus-visible:ring-ring"
       role="img"
       :aria-label="canvasLabel"
       tabindex="0"

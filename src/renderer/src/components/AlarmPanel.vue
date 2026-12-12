@@ -70,7 +70,7 @@ const handleRemove = async (alarm: Alarm): Promise<void> => {
 <template>
   <div class="flex h-full flex-col">
     <div class="flex shrink-0 items-center justify-between px-6 py-4">
-      <p class="text-muted-foreground text-sm">
+      <p class="text-muted-foreground text-caption num">
         共
         <span class="text-foreground font-medium">{{ alarms.length }}</span>
         条提醒 ·
@@ -89,7 +89,7 @@ const handleRemove = async (alarm: Alarm): Promise<void> => {
         class="empty-state text-muted-foreground h-full"
       >
         <span class="empty-state-icon"><AlarmClock class="size-6" /></span>
-        <p class="text-sm">还没有提醒，点击右上角新建一个吧</p>
+        <p class="text-body">还没有提醒，点击右上角新建一个吧</p>
       </div>
 
       <div v-else class="stagger-list flex flex-col gap-2">
@@ -105,7 +105,7 @@ const handleRemove = async (alarm: Alarm): Promise<void> => {
     </div>
 
     <footer
-      class="bg-muted/30 text-muted-foreground border-t px-6 py-2 text-xs"
+      class="bg-muted/40 text-muted-foreground border-border text-caption border-t px-6 py-2"
     >
       关闭窗口后应用会常驻系统托盘，并在到点时弹出系统通知。
     </footer>

@@ -29,7 +29,6 @@ import {
   formatPrice,
   formatSigned,
   statusLabel,
-  statusToneClass,
   toneClass
 } from '@/lib/market-format'
 
@@ -111,7 +110,22 @@ const rows = computed<Row[]>(() =>
 
 const statusText = computed(() => statusLabel(props.snapshot))
 
-const statusTone = computed(() => statusToneClass(props.snapshot))
+/** 状态徽章的语义底色：失败用危险色 soft，休市/暂停用次级底，其余中性 */
+const statusBadgeClass = computed(() => {
+  if (
+    props.snapshot.status === 'failed' ||
+    props.snapshot.status === 'load-failed'
+  ) {
+    return 'bg-destructive/10 text-destructive'
+  }
+  if (
+    props.snapshot.status === 'closed' ||
+    props.snapshot.status === 'paused'
+  ) {
+    return 'bg-secondary text-secondary-foreground'
+  }
+  return 'bg-secondary text-muted-foreground'
+})
 
 /** 存在启用中价格提醒的 symbol 集合，用于高亮铃铛图标 */
 const activeAlertSymbols = computed(() => {
@@ -179,7 +193,13 @@ defineExpose({ highlight })
     <div class="flex items-center justify-between">
       <h2 class="text-sm font-semibold tracking-tight">{{ copy.title }}</h2>
       <div class="flex items-center gap-2">
-        <span class="text-xs" :class="statusTone">{{ statusText }}</span>
+        <span
+          v-if="snapshot.status !== 'closed'"
+          class="text-caption num rounded-md px-2 py-0.5"
+          :class="statusBadgeClass"
+        >
+          {{ statusText }}
+        </span>
         <Button
           v-if="snapshot.status === 'load-failed'"
           variant="outline"
@@ -218,7 +238,9 @@ defineExpose({ highlight })
       <div class="overflow-x-auto">
         <table class="w-full min-w-[880px] text-left text-sm">
           <thead>
-            <tr class="bg-muted/50 text-muted-foreground border-b text-xs">
+            <tr
+              class="bg-muted/50 text-micro text-muted-foreground border-border/70 border-b"
+            >
               <th class="px-2 py-2 font-medium">名称</th>
               <th class="px-2 py-2 font-medium">代码</th>
               <th class="px-2 py-2 text-right font-medium">现价</th>
@@ -241,7 +263,7 @@ defineExpose({ highlight })
             <tr
               v-for="row in rows"
               :key="row.item.symbol"
-              class="group/row border-b transition-colors hover:bg-muted/40 last:border-b-0"
+              class="group/row border-border/70 hover:bg-muted/40 border-b transition-colors last:border-b-0"
               :class="{ 'bg-accent/60': highlighted === row.item.symbol }"
             >
               <td class="px-2 py-2">

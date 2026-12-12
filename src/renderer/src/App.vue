@@ -36,7 +36,10 @@ const { settings } = useSettings()
 
 /** 可见模块 id 集合：设置尚未加载时按默认全量展示，避免侧边栏闪烁 */
 const visibleIds = computed(
-  () => new Set(settings.value?.visibleModules ?? DEFAULT_APP_SETTINGS.visibleModules)
+  () =>
+    new Set(
+      settings.value?.visibleModules ?? DEFAULT_APP_SETTINGS.visibleModules
+    )
 )
 
 /** 侧边栏与内容区使用的模块列表 */
@@ -58,8 +61,10 @@ const preferredDark = usePreferredDark()
 const isWindows = window.api.update.platform === 'win32'
 
 const currentModule = computed(
-  () => visibleModules.value.find((module) => module.id === active.value) ??
-    visibleModules.value[0] ?? MODULES[0]
+  () =>
+    visibleModules.value.find((module) => module.id === active.value) ??
+    visibleModules.value[0] ??
+    MODULES[0]
 )
 
 /** 顶栏模块徽章图标：设置页使用齿轮，其余沿用当前模块图标 */
@@ -159,20 +164,20 @@ onUnmounted(() => {
       <div class="flex min-w-0 flex-1 flex-col">
         <header
           data-tauri-drag-region
-          class="border-border/50 bg-background/70 flex h-14 shrink-0 items-center gap-3 border-b backdrop-blur-xl"
+          class="border-border/70 bg-background/80 flex h-14 shrink-0 items-center gap-3 border-b backdrop-blur-xl"
           :class="isWindows ? 'pl-6 pr-36' : 'px-6'"
         >
           <div
-            class="from-foreground to-foreground/70 text-background ring-foreground/10 shadow-soft flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ring-1"
+            class="from-primary to-primary/75 text-primary-foreground ring-primary/25 shadow-soft flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ring-1"
           >
             <component :is="headerIcon" class="size-4" />
           </div>
           <div class="flex min-w-0 flex-col">
-            <h1 class="text-[15px] leading-tight font-semibold tracking-tight">
+            <h1 class="text-title">
               {{ pageTitle }}
             </h1>
             <p
-              class="text-muted-foreground hidden truncate text-[11px] leading-tight min-[880px]:block"
+              class="text-caption text-muted-foreground hidden truncate min-[880px]:block"
             >
               {{ pageDescription }}
             </p>
@@ -211,10 +216,10 @@ onUnmounted(() => {
     <button
       v-if="updateDownloading && !updateOpen"
       type="button"
-      class="bg-background animate-slide-up shadow-lift fixed right-4 bottom-4 z-50 flex items-center gap-2 rounded-full border px-4 py-2 text-sm shadow-lg"
+      class="bg-card text-card-foreground border-border shadow-overlay animate-slide-up fixed right-4 bottom-4 z-50 flex items-center gap-2 rounded-full border px-4 py-2 text-sm"
       @click="updateOpen = true"
     >
-      <Loader2 class="size-4 animate-spin" />
+      <Loader2 class="text-primary size-4 animate-spin" />
       正在下载更新 {{ updateDownloadProgress?.percent ?? 0 }}%
     </button>
   </TooltipProvider>

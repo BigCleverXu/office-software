@@ -211,7 +211,7 @@ const tickViews = computed(() => {
   <div v-if="hasData" class="flex flex-col gap-2">
     <div
       v-if="series.length > 1"
-      class="text-muted-foreground flex flex-wrap items-center gap-3 text-xs"
+      class="text-micro text-muted-foreground flex flex-wrap items-center gap-3"
     >
       <span
         v-for="item in series"
@@ -321,6 +321,7 @@ const tickViews = computed(() => {
         <text
           v-for="tick in tickViews"
           :key="tick.key"
+          class="text-micro"
           :x="tick.x"
           :y="height - 8"
           text-anchor="middle"
