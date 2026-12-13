@@ -15,6 +15,7 @@ import {
   LineChart,
   MonitorSmartphone,
   Newspaper,
+  ScreenShare,
   StickyNote
 } from 'lucide-vue-next'
 import type { AppModuleId } from '@shared/navigation'
@@ -112,6 +113,13 @@ export const MODULES: ModuleMeta[] = [
     description: '查看已连接设备的电量状态',
     icon: MonitorSmartphone,
     component: lazy(() => import('@/components/DevicesPanel.vue'))
+  },
+  {
+    id: 'deskmate',
+    label: '同桌',
+    description: '同一局域网内，把平板变成电脑的第二块屏幕',
+    icon: ScreenShare,
+    component: lazy(() => import('@/components/DeskMatePanel.vue'))
   },
   {
     id: 'tasks',

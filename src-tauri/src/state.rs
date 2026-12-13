@@ -3,6 +3,7 @@ use crate::models::{interval_ms, now_ms};
 use crate::modules::alarms::{fire_key, should_fire, AlarmStore};
 use crate::modules::calendar::{CalendarEventStore, CountdownStore, HolidayService};
 use crate::modules::convert::service::ConvertService;
+use crate::modules::deskmate::service::DeskMateService;
 use crate::modules::devices::DeviceService;
 use crate::modules::files::FileService;
 use crate::modules::gold::GoldService;
@@ -47,6 +48,7 @@ pub struct AppState {
     pub tray: Arc<TrayService>,
     pub update: Arc<UpdateService>,
     pub shortcuts: Arc<ShortcutService>,
+    pub deskmate: Arc<DeskMateService>,
 }
 
 pub fn platform_id() -> String {

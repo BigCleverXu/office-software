@@ -16,6 +16,8 @@ const OPERATION_IMPORT: &str = "import";
 const TASKS_MODULE_MIGRATION_KEY: &str = "tasks_module_introduced";
 /// 一次性迁移标记：存在即表示已为老用户补充过 convert 模块。
 const CONVERT_MODULE_MIGRATION_KEY: &str = "convert_module_migration";
+/// 一次性迁移标记：存在即表示已为老用户补充过 deskmate 模块。
+const DESKMATE_MODULE_MIGRATION_KEY: &str = "deskmate_module_migration";
 
 #[derive(Clone, serde::Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -91,6 +93,7 @@ impl SettingsStore {
             };
         self.ensure_tasks_module(&mut settings);
         self.ensure_convert_module(&mut settings);
+        self.ensure_deskmate_module(&mut settings);
         settings
     }
 
@@ -103,6 +106,11 @@ impl SettingsStore {
     /// 一次性为升级用户补充 `convert` 模块，规则与 `tasks` 一致。
     fn ensure_convert_module(&self, settings: &mut AppSettings) {
         self.ensure_module(settings, "convert", CONVERT_MODULE_MIGRATION_KEY);
+    }
+
+    /// 一次性为升级用户补充 `deskmate` 模块，规则与 `tasks` 一致。
+    fn ensure_deskmate_module(&self, settings: &mut AppSettings) {
+        self.ensure_module(settings, "deskmate", DESKMATE_MODULE_MIGRATION_KEY);
     }
 
     fn ensure_module(&self, settings: &mut AppSettings, module_id: &str, migration_key: &str) {
@@ -589,5 +597,38 @@ mod tests {
         let hidden = store.update(&serde_json::json!({"visibleModules": ["alarms"]}));
         assert!(!hidden.visible_modules.iter().any(|id| id == "convert"));
         assert!(!store.get().visible_modules.iter().any(|id| id == "convert"));
+    }
+
+    #[test]
+    fn deskmate_module_migration_runs_only_once() {
+        let store = SettingsStore::new(Arc::new(Db::open_in_memory().unwrap()));
+        store
+            .db
+            .write_setting(
+                "app",
+                &serde_json::json!({
+                    "theme": "system",
+                    "visibleModules": ["alarms", "devices"]
+                })
+                .to_string(),
+            )
+            .unwrap();
+
+        // 旧设置缺少 deskmate 时，一次性补入并写入迁移标记。
+        let migrated = store.get();
+        assert!(migrated.visible_modules.iter().any(|id| id == "deskmate"));
+        assert!(store
+            .db
+            .read_setting(DESKMATE_MODULE_MIGRATION_KEY)
+            .is_some());
+
+        // 用户主动隐藏 deskmate 后，迁移不得再次强制显示。
+        let hidden = store.update(&serde_json::json!({"visibleModules": ["alarms"]}));
+        assert!(!hidden.visible_modules.iter().any(|id| id == "deskmate"));
+        assert!(!store
+            .get()
+            .visible_modules
+            .iter()
+            .any(|id| id == "deskmate"));
     }
 }

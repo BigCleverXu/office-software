@@ -1,0 +1,1425 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="color-scheme" content="dark" />
+    <meta name="theme-color" content="#000000" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
+    <meta name="format-detection" content="telephone=no" />
+    <title>同桌 · 第二屏</title>
+    <style>
+      :root {
+        color-scheme: dark;
+        --bg: #000;
+        --card: #16181c;
+        --line: #2b3037;
+        --text: #f2f4f7;
+        --muted: #9aa3ad;
+        --accent: #f5f7fa;
+        --error: #ff8f8f;
+      }
+      * {
+        box-sizing: border-box;
+      }
+      [hidden] {
+        display: none !important;
+      }
+      html,
+      body {
+        margin: 0;
+        height: 100%;
+        background: var(--bg);
+        color: var(--text);
+        font: 15px/1.5 system-ui, -apple-system, "PingFang SC", sans-serif;
+        overflow: hidden;
+        overscroll-behavior: none;
+        touch-action: manipulation;
+        -webkit-text-size-adjust: 100%;
+        -webkit-tap-highlight-color: transparent;
+      }
+      .sr-only {
+        position: absolute;
+        width: 1px;
+        height: 1px;
+        padding: 0;
+        margin: -1px;
+        overflow: hidden;
+        clip: rect(0 0 0 0);
+        white-space: nowrap;
+        border: 0;
+      }
+      /* ---------- 配对页 ---------- */
+      .pair {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        padding: 24px;
+        overflow: auto;
+        background: radial-gradient(120% 90% at 50% 0%, #14161a 0%, #000 70%);
+      }
+      .card {
+        width: min(88vw, 360px);
+        padding: 30px 26px 24px;
+        border: 1px solid var(--line);
+        border-radius: 18px;
+        background: var(--card);
+        box-shadow: 0 18px 48px rgba(0, 0, 0, 0.55);
+        text-align: center;
+      }
+      .card h1 {
+        margin: 0;
+        font-size: 30px;
+        font-weight: 600;
+        letter-spacing: 0.28em;
+        text-indent: 0.28em;
+      }
+      .card .subtitle {
+        margin: 8px 0 26px;
+        color: var(--muted);
+        font-size: 13px;
+        letter-spacing: 0.12em;
+      }
+      #code {
+        display: block;
+        width: 100%;
+        height: 58px;
+        margin: 0 0 14px;
+        padding: 0 12px;
+        border: 1px solid #3a4048;
+        border-radius: 12px;
+        background: #0d0f12;
+        color: var(--text);
+        font: 600 26px/1 system-ui, -apple-system, "PingFang SC", sans-serif;
+        font-variant-numeric: tabular-nums;
+        letter-spacing: 0.34em;
+        text-indent: 0.17em;
+        text-align: center;
+        outline: none;
+      }
+      #code:focus {
+        border-color: #6f7b8a;
+      }
+      #pairBtn {
+        display: block;
+        width: 100%;
+        min-height: 48px;
+        border: 0;
+        border-radius: 12px;
+        background: var(--accent);
+        color: #08090b;
+        font: 600 16px/1 system-ui, -apple-system, "PingFang SC", sans-serif;
+        cursor: pointer;
+      }
+      #pairBtn:disabled {
+        background: #2a2e34;
+        color: #7b838d;
+        cursor: default;
+      }
+      .error {
+        margin: 14px 0 0;
+        color: var(--error);
+        font-size: 13px;
+        line-height: 1.5;
+        word-break: break-all;
+      }
+      .hint {
+        margin: 12px 0 0;
+        color: var(--muted);
+        font-size: 12.5px;
+      }
+      .hint.small {
+        margin-top: 18px;
+        font-size: 11.5px;
+        color: #737c86;
+      }
+      /* ---------- 播放页 ---------- */
+      #stage {
+        position: fixed;
+        inset: 0;
+        overflow: hidden;
+        background: #000;
+      }
+      #video {
+        position: absolute;
+        left: 0;
+        top: 0;
+        display: block;
+        background: #000;
+      }
+      #osd {
+        position: absolute;
+        left: calc(10px + env(safe-area-inset-left));
+        top: calc(10px + env(safe-area-inset-top));
+        z-index: 3;
+        max-width: min(46vw, 340px);
+        color: rgba(236, 241, 246, 0.74);
+        font-size: 12px;
+        line-height: 1.5;
+        text-shadow: 0 1px 3px rgba(0, 0, 0, 0.8);
+        pointer-events: none;
+      }
+      #osdNote {
+        color: #ffcf70;
+      }
+      #controls {
+        position: absolute;
+        left: 0;
+        right: 0;
+        top: 0;
+        z-index: 6;
+        display: flex;
+        flex-wrap: wrap;
+        justify-content: flex-end;
+        gap: 8px;
+        padding: calc(8px + env(safe-area-inset-top)) calc(10px + env(safe-area-inset-right)) 8px
+          calc(10px + env(safe-area-inset-left));
+        background: linear-gradient(180deg, rgba(0, 0, 0, 0.62), rgba(0, 0, 0, 0));
+        transition: opacity 0.18s ease, transform 0.18s ease;
+      }
+      #controls.is-hidden {
+        opacity: 0;
+        transform: translateY(-10px);
+        pointer-events: none;
+      }
+      #controls button {
+        min-width: 44px;
+        min-height: 44px;
+        padding: 0 14px;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 11px;
+        background: rgba(20, 23, 27, 0.74);
+        color: #f2f4f7;
+        font: 500 14px/1 system-ui, -apple-system, "PingFang SC", sans-serif;
+        cursor: pointer;
+        -webkit-backdrop-filter: blur(8px);
+        backdrop-filter: blur(8px);
+      }
+      #controls button:active {
+        background: rgba(58, 64, 72, 0.86);
+      }
+      #overlay {
+        position: absolute;
+        inset: 0;
+        z-index: 7;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 18px;
+        padding: 32px;
+        background: rgba(0, 0, 0, 0.72);
+        text-align: center;
+        pointer-events: none;
+      }
+      #overlay[data-kind="status"] {
+        background: rgba(0, 0, 0, 0.48);
+      }
+      #overlayText {
+        margin: 0;
+        max-width: 30em;
+        font-size: 16px;
+        line-height: 1.7;
+        color: #eef1f4;
+      }
+      #overlayNote {
+        margin: 0;
+        max-width: 30em;
+        color: var(--muted);
+        font-size: 13px;
+        line-height: 1.6;
+      }
+      #overlayBtn {
+        min-height: 44px;
+        padding: 0 22px;
+        border: 0;
+        border-radius: 11px;
+        background: var(--accent);
+        color: #08090b;
+        font: 600 15px/1 system-ui, -apple-system, "PingFang SC", sans-serif;
+        pointer-events: auto;
+        cursor: pointer;
+      }
+      #tip {
+        position: absolute;
+        left: 50%;
+        bottom: calc(88px + env(safe-area-inset-bottom));
+        z-index: 5;
+        max-width: 86vw;
+        padding: 10px 16px;
+        border-radius: 999px;
+        background: rgba(18, 20, 24, 0.82);
+        color: #e8ecf1;
+        font-size: 13px;
+        text-align: center;
+        transform: translateX(-50%);
+        opacity: 1;
+        transition: opacity 0.5s ease;
+        pointer-events: none;
+      }
+      #tip.gone {
+        opacity: 0;
+      }
+      #help {
+        position: absolute;
+        left: 50%;
+        bottom: calc(24px + env(safe-area-inset-bottom));
+        z-index: 8;
+        display: flex;
+        align-items: center;
+        gap: 12px;
+        max-width: 92vw;
+        padding: 12px 14px 12px 16px;
+        border: 1px solid rgba(255, 255, 255, 0.14);
+        border-radius: 14px;
+        background: rgba(22, 24, 28, 0.94);
+        transform: translateX(-50%);
+      }
+      #help p {
+        margin: 0;
+        color: #e6eaef;
+        font-size: 12.5px;
+        line-height: 1.6;
+      }
+      #help button {
+        flex: none;
+        min-height: 36px;
+        padding: 0 14px;
+        border: 1px solid rgba(255, 255, 255, 0.16);
+        border-radius: 9px;
+        background: transparent;
+        color: #e6eaef;
+        font: 500 12.5px/1 system-ui, -apple-system, "PingFang SC", sans-serif;
+        cursor: pointer;
+      }
+      /* 沉浸模式：铺满 100dvh，隐藏控制条 */
+      body.immersive #stage {
+        height: 100dvh;
+      }
+      @media (prefers-reduced-motion: reduce) {
+        #controls,
+        #tip {
+          transition: none;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <main id="app">
+      <!-- 配对页 -->
+      <section id="pair" class="pair" hidden>
+        <form id="pairForm" class="card" novalidate>
+          <h1>同桌</h1>
+          <p class="subtitle">局域网第二屏</p>
+          <label class="sr-only" for="code">6 位配对码</label>
+          <input
+            id="code"
+            type="text"
+            inputmode="numeric"
+            autocomplete="one-time-code"
+            enterkeyhint="go"
+            maxlength="6"
+            placeholder="······"
+            aria-describedby="pairError pairHint"
+          />
+          <button id="pairBtn" type="submit" disabled>连接</button>
+          <p id="pairError" class="error" role="alert" aria-live="assertive" hidden></p>
+          <p id="pairHint" class="hint">请输入电脑上显示的 6 位配对码</p>
+          <p id="pairLimit" class="hint small" hidden></p>
+        </form>
+      </section>
+
+      <!-- 播放页 -->
+      <section id="stage" hidden>
+        <canvas id="video" aria-label="电脑画面"></canvas>
+
+        <div id="osd">
+          <div id="osdLine">0.0 fps · 0.0 Mbps · 0 ms · 丢帧 0 · H.264</div>
+          <div id="osdNote" hidden></div>
+        </div>
+
+        <div id="controls" role="toolbar" aria-label="观看控制">
+          <button id="btnFull" type="button" aria-label="进入全屏">全屏</button>
+          <button id="btnFit" type="button" aria-label="当前适应屏幕，切换为铺满裁切">适应</button>
+          <button id="btnStats" type="button" aria-label="隐藏统计信息" aria-pressed="true">统计</button>
+          <button id="btnPair" type="button" aria-label="重新配对">重新配对</button>
+        </div>
+
+        <div id="tip" hidden></div>
+
+        <div id="help" hidden>
+          <p id="helpText"></p>
+          <button id="helpClose" type="button" aria-label="关闭帮助提示">知道了</button>
+        </div>
+
+        <div id="overlay" data-kind="status" hidden>
+          <p id="overlayText"></p>
+          <p id="overlayNote" hidden></p>
+          <button id="overlayBtn" type="button" hidden></button>
+        </div>
+      </section>
+    </main>
+
+    <script>
+      'use strict';
+      (function () {
+        var TOKEN_KEY = 'deskmate.token';
+        // 重连退避：1s → 2s → 4s → 5s 封顶
+        var RETRY_DELAYS = [1000, 2000, 4000, 5000];
+        // 连接已建立但迟迟没有任何二进制帧时的兜底提示阈值
+        var FRAME_WATCHDOG_MS = 8000;
+        // Safari 只在 window 上暴露 VideoDecoder，这里显式判断构造器是否存在。
+        var VideoDecoderCtor = 'VideoDecoder' in window ? window.VideoDecoder : null;
+
+        function $(id) {
+          return document.getElementById(id);
+        }
+
+        var pairView = $('pair');
+        var stage = $('stage');
+        var pairForm = $('pairForm');
+        var codeInput = $('code');
+        var pairBtn = $('pairBtn');
+        var pairError = $('pairError');
+        var pairHint = $('pairHint');
+        var pairLimit = $('pairLimit');
+
+        var canvas = $('video');
+        var ctx = canvas.getContext('2d', { alpha: false });
+
+        var osd = $('osd');
+        var osdLine = $('osdLine');
+        var osdNote = $('osdNote');
+        var controls = $('controls');
+        var btnFull = $('btnFull');
+        var btnFit = $('btnFit');
+        var btnStats = $('btnStats');
+        var btnPair = $('btnPair');
+        var tip = $('tip');
+        var help = $('help');
+        var helpText = $('helpText');
+        var helpClose = $('helpClose');
+        var overlay = $('overlay');
+        var overlayText = $('overlayText');
+        var overlayNote = $('overlayNote');
+        var overlayBtn = $('overlayBtn');
+
+        // ---------- 连接状态 ----------
+        var memoryToken = '';
+        var token = '';
+        var socket = null;
+        var socketSeq = 0;
+        var attempts = 0;
+        var retryTimer = 0;
+        var fatal = false;
+        var pairing = false;
+        var infoLoaded = false;
+
+        // ---------- 渲染状态 ----------
+        var fitMode = 'contain';
+        var immersive = false;
+        var hideTimer = 0;
+        var tipTimer = 0;
+        var helpTimer = 0;
+        var frameWatchdog = 0;
+        var wakeLock = null;
+
+        // ---------- 解码状态 ----------
+        var decoder = null;
+        var decoderConfig = null;
+        var decoderFailures = 0;
+        var mode = 'h264'; // 'h264' | 'jpeg'
+        var lastDecodeTs = 0;
+        var jpegBusy = false;
+        var hasFrame = false;
+        var lastKeyRequest = 0;
+        var helloSeq = 0;
+        var codecLabel = 'H.264';
+        var pendingFrames = new Map(); // 解码时间戳 → { at, captureTs }
+
+        // ---------- 统计状态 ----------
+        var counters = {
+          recv: 0,
+          frames: 0,
+          decodeMs: 0,
+          bytes: 0,
+          dropped: 0,
+          since: performance.now(),
+        };
+        var statsTimer = 0;
+        var totalDropped = 0;
+        var skew = Infinity;
+        var rttMs = 0;
+        var latencies = [];
+        var lastOsd = { fps: 0, mbps: 0, latency: 0 };
+
+        // ==================== 本地 token ====================
+        function readToken() {
+          try {
+            return localStorage.getItem(TOKEN_KEY) || memoryToken;
+          } catch (error) {
+            return memoryToken;
+          }
+        }
+
+        function saveToken(value) {
+          memoryToken = value;
+          try {
+            localStorage.setItem(TOKEN_KEY, value);
+          } catch (error) {
+            /* 隐私模式下忽略 */
+          }
+        }
+
+        function clearToken() {
+          memoryToken = '';
+          try {
+            localStorage.removeItem(TOKEN_KEY);
+          } catch (error) {
+            /* 忽略 */
+          }
+        }
+
+        // ==================== 配对 ====================
+        function setPairError(text) {
+          pairError.textContent = text || '';
+          pairError.hidden = !text;
+          pairHint.hidden = !!text;
+        }
+
+        function showPair(text) {
+          stage.hidden = true;
+          pairView.hidden = false;
+          setPairError(text || '');
+          codeInput.value = '';
+          syncPairButton();
+          loadInfo();
+          hideControls();
+        }
+
+        function syncPairButton() {
+          pairBtn.disabled = pairing || codeInput.value.length !== 6;
+          pairBtn.textContent = pairing ? '连接中…' : '连接';
+        }
+
+        function loadInfo() {
+          if (infoLoaded) return;
+          infoLoaded = true;
+          fetch('/api/info', { cache: 'no-store' })
+            .then(function (response) {
+              return response.ok ? response.json() : null;
+            })
+            .then(function (data) {
+              if (data && data.maxViewers) {
+                pairLimit.textContent =
+                  '电脑端「同桌」已开启 · 最多 ' + data.maxViewers + ' 台设备同时观看';
+                pairLimit.hidden = false;
+              }
+            })
+            .catch(function () {
+              /* 读不到信息不影响配对 */
+            });
+        }
+
+        // 用 ticket 或配对码换取 token；失败抛出中文原因。
+        function exchange(payload) {
+          return fetch('/api/pair', {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify(payload),
+          })
+            .then(function (response) {
+              return response
+                .json()
+                .catch(function () {
+                  return {};
+                })
+                .then(function (data) {
+                  if (response.ok && data && data.token) return data;
+                  var message = data && data.error ? data.error : '';
+                  if (!message) {
+                    if (response.status === 429) message = '配对尝试过于频繁，请稍后重试';
+                    else if (response.status === 400) message = '请求格式不正确，请刷新页面重试';
+                    else if (response.status === 401) message = '配对码错误，请检查后重试';
+                    else message = '配对失败，请确认电脑端「同桌」已开启';
+                  }
+                  throw new Error(message);
+                });
+            })
+            .catch(function (error) {
+              if (error && error.message) throw error;
+              throw new Error('无法连接电脑端，请确认两台设备在同一局域网');
+            });
+        }
+
+        function submitPair(payload) {
+          if (pairing) return;
+          pairing = true;
+          setPairError('');
+          syncPairButton();
+          exchange(payload)
+            .then(function (data) {
+              pairing = false;
+              token = data.token;
+              saveToken(token);
+              attempts = 0;
+              fatal = false;
+              stripTicket();
+              pairView.hidden = true;
+              stage.hidden = false;
+              hideOverlay();
+              showToast('点击画面显示或隐藏控制条', 2000);
+              connect();
+            })
+            .catch(function (error) {
+              pairing = false;
+              syncPairButton();
+              setPairError(error.message);
+            });
+        }
+
+        function stripTicket() {
+          if (location.search.indexOf('t=') === -1) return;
+          try {
+            history.replaceState(null, '', location.pathname);
+          } catch (error) {
+            /* 忽略 */
+          }
+        }
+
+        // ==================== 连接与重连 ====================
+        function sendText(message) {
+          if (!socket || socket.readyState !== WebSocket.OPEN) return;
+          try {
+            socket.send(JSON.stringify(message));
+          } catch (error) {
+            /* 连接已断开 */
+          }
+        }
+
+        function closeSocket() {
+          socketSeq += 1; // 让旧连接的回调失效，避免触发重连
+          if (socket) {
+            try {
+              socket.close();
+            } catch (error) {
+              /* 忽略 */
+            }
+            socket = null;
+          }
+        }
+
+        function connect() {
+          if (fatal || !token) return;
+          closeSocket();
+          var protocol = location.protocol === 'https:' ? 'wss:' : 'ws:';
+          var seq = ++socketSeq;
+          var ws;
+          try {
+            ws = new WebSocket(protocol + '//' + location.host + '/ws?token=' + encodeURIComponent(token));
+          } catch (error) {
+            scheduleReconnect();
+            return;
+          }
+          ws.binaryType = 'arraybuffer';
+          socket = ws;
+
+          ws.onopen = function () {
+            if (seq !== socketSeq) return;
+            attempts = 0;
+            hideOverlay();
+            resetPipeline();
+            requestKeyframe(true);
+            acquireWakeLock();
+            armFrameWatchdog();
+          };
+
+          ws.onmessage = function (event) {
+            if (seq !== socketSeq) return;
+            if (typeof event.data === 'string') handleText(event.data);
+            else if (event.data instanceof ArrayBuffer) handleBinary(event.data);
+          };
+
+          ws.onclose = function () {
+            if (seq !== socketSeq) return;
+            socket = null;
+            resetPipeline();
+            if (!fatal) scheduleReconnect();
+          };
+
+          ws.onerror = function () {
+            /* 统一由 onclose 处理重试 */
+          };
+        }
+
+        function scheduleReconnect() {
+          attempts += 1;
+          var delay = RETRY_DELAYS[Math.min(attempts - 1, RETRY_DELAYS.length - 1)];
+          if (attempts >= 3) {
+            showOverlay('连接失败，请确认电脑端「同桌」已开启', '重新配对', 'error');
+          } else {
+            showOverlay('正在重新连接…', null, 'status');
+          }
+          clearTimeout(retryTimer);
+          retryTimer = window.setTimeout(function () {
+            retryTimer = 0;
+            connect();
+          }, delay);
+        }
+
+        function startPairing() {
+          fatal = false;
+          pairing = false;
+          attempts = 0;
+          clearTimeout(retryTimer);
+          retryTimer = 0;
+          closeSocket();
+          resetPipeline();
+          token = '';
+          clearToken();
+          hideOverlay();
+          hideHelp();
+          showPair('');
+        }
+
+        // ==================== 下行消息 ====================
+        function handleText(text) {
+          var message;
+          try {
+            message = JSON.parse(text);
+          } catch (error) {
+            return;
+          }
+          if (!message || typeof message !== 'object') return;
+          switch (message.type) {
+            case 'hello':
+              onHello(message);
+              break;
+            case 'waiting':
+              onWaiting();
+              break;
+            case 'ping':
+              onPing(Number(message.t));
+              break;
+            case 'error':
+              fatal = true;
+              clearTimeout(retryTimer);
+              retryTimer = 0;
+              closeSocket();
+              resetPipeline();
+              showOverlay(
+                typeof message.message === 'string' && message.message
+                  ? message.message
+                  : '电脑端返回错误，请重新配对',
+                '重新配对',
+                'error'
+              );
+              break;
+            default:
+              break;
+          }
+        }
+
+        function onWaiting() {
+          if (hasFrame || !overlay.hidden) return;
+          showOverlay('等待电脑端画面…', null, 'status');
+        }
+
+        function onPing(serverTime) {
+          if (!Number.isFinite(serverTime)) return;
+          var delta = Date.now() - serverTime;
+          if (delta < skew) skew = delta; // 本次连接内的最小往返近似为时钟基线
+          rttMs = Number.isFinite(skew) ? Math.max(0, delta - skew) : 0;
+        }
+
+        // ==================== 二进制帧 ====================
+        function handleBinary(buffer) {
+          if (!(buffer instanceof ArrayBuffer) || buffer.byteLength < 13) return;
+          var view = new DataView(buffer);
+          var type = view.getUint8(0);
+          var captureTs = 0;
+          try {
+            captureTs = Number(view.getBigUint64(1));
+          } catch (error) {
+            captureTs = view.getUint32(1) * 4294967296 + view.getUint32(5);
+          }
+          var length = view.getUint32(9);
+          if (length === 0 || 13 + length > buffer.byteLength) return;
+          var payload = new Uint8Array(buffer, 13, length);
+
+          counters.recv += 1;
+          counters.bytes += length; // 码率只统计负载，不含 13 字节头
+
+          if (type === 3) {
+            decodeJpeg(captureTs, payload);
+            return;
+          }
+          if (type !== 1 && type !== 2) return;
+          decodeH264(type === 1, captureTs, payload);
+        }
+
+        function decodeH264(isKey, captureTs, payload) {
+          if (mode !== 'h264' || !decoder || decoder.state !== 'configured') return;
+          // 解码队列积压时丢弃非关键帧，并限频请求关键帧
+          if (!isKey && decoder.decodeQueueSize > 3) {
+            countDrop();
+            requestKeyframe(false);
+            return;
+          }
+          var timestamp = captureTs * 1000;
+          if (!Number.isFinite(timestamp) || timestamp <= lastDecodeTs) {
+            timestamp = lastDecodeTs + 1; // 时间戳必须单调递增（重复时 +1µs）
+          }
+          lastDecodeTs = timestamp;
+          if (pendingFrames.size > 120) {
+            pendingFrames.delete(pendingFrames.keys().next().value);
+          }
+          pendingFrames.set(timestamp, { at: performance.now(), captureTs: captureTs });
+          try {
+            decoder.decode(
+              new EncodedVideoChunk({
+                type: isKey ? 'key' : 'delta',
+                timestamp: timestamp,
+                data: payload,
+              })
+            );
+          } catch (error) {
+            pendingFrames.delete(timestamp);
+            countDrop();
+            onDecoderFailure();
+          }
+        }
+
+        function decodeJpeg(captureTs, payload) {
+          if (jpegBusy) {
+            countDrop(); // 上一张还没画完，丢弃新帧
+            return;
+          }
+          jpegBusy = true;
+          var started = performance.now();
+          createImageBitmap(new Blob([payload], { type: 'image/jpeg' }))
+            .then(function (bitmap) {
+              if (bitmap.width && bitmap.height) setVideoSize(bitmap.width, bitmap.height);
+              ctx.drawImage(bitmap, 0, 0, canvas.width, canvas.height);
+              bitmap.close();
+              counters.frames += 1;
+              counters.decodeMs += performance.now() - started;
+              sampleLatency(captureTs);
+              markFirstFrame();
+            })
+            .catch(function () {
+              countDrop(); // 单帧失败忽略，等待下一帧
+            })
+            .then(function () {
+              jpegBusy = false;
+            });
+        }
+
+        // ==================== H.264 解码管线 ====================
+        function base64ToBytes(text) {
+          var binary = atob(text);
+          var bytes = new Uint8Array(binary.length);
+          for (var i = 0; i < binary.length; i += 1) bytes[i] = binary.charCodeAt(i);
+          return bytes;
+        }
+
+        function onHello(message) {
+          var seq = ++helloSeq;
+          var width = Number(message.width) || 0;
+          var height = Number(message.height) || 0;
+          if (width > 0 && height > 0) setVideoSize(width, height);
+
+          var codecString =
+            typeof message.codecString === 'string' ? message.codecString.trim() : '';
+          var description = new Uint8Array(0);
+          try {
+            if (typeof message.description === 'string' && message.description) {
+              description = base64ToBytes(message.description);
+            }
+          } catch (error) {
+            description = new Uint8Array(0);
+          }
+
+          if (!codecString || description.length === 0) {
+            switchToJpeg('电脑端未提供可用的 H.264 参数集');
+            return;
+          }
+          if (!VideoDecoderCtor) {
+            switchToJpeg('当前浏览器不支持 H.264 解码');
+            return;
+          }
+
+          Promise.resolve()
+            .then(function () {
+              return VideoDecoderCtor.isConfigSupported({
+                codec: codecString,
+                description: description,
+              });
+            })
+            .then(function (result) {
+              if (seq !== helloSeq) return;
+              if (result && result.supported) setupDecoder(codecString, description);
+              else switchToJpeg('当前浏览器不支持该 H.264 规格');
+            })
+            .catch(function () {
+              if (seq !== helloSeq) return;
+              switchToJpeg('当前浏览器不支持该 H.264 规格');
+            });
+        }
+
+        function setupDecoder(codecString, description) {
+          teardownDecoder();
+          decoderConfig = { codec: codecString, description: description };
+          mode = 'h264';
+          decoder = new VideoDecoderCtor({
+            output: onFrame,
+            error: onDecoderFailure,
+          });
+          try {
+            decoder.configure({
+              codec: codecString,
+              description: description,
+              optimizeForLatency: true,
+            });
+          } catch (error) {
+            onDecoderFailure();
+            return;
+          }
+          setCodecLabel('H.264');
+          setNote('');
+          requestKeyframe(true);
+        }
+
+        function teardownDecoder() {
+          var current = decoder;
+          decoder = null;
+          if (!current) return;
+          try {
+            current.close();
+          } catch (error) {
+            /* 已关闭 */
+          }
+        }
+
+        function onDecoderFailure() {
+          decoderFailures += 1;
+          teardownDecoder();
+          pendingFrames.clear();
+          countDrop();
+          if (!decoderConfig || decoderFailures > 3) {
+            switchToJpeg('解码失败，已切换到兼容模式');
+            return;
+          }
+          var config = decoderConfig;
+          window.setTimeout(function () {
+            if (fatal || !decoderConfig || decoderConfig !== config) return;
+            setupDecoder(config.codec, config.description);
+          }, 200);
+        }
+
+        function onFrame(frame) {
+          var info = pendingFrames.get(frame.timestamp);
+          var drawnAt = performance.now();
+          try {
+            var width = frame.displayWidth || frame.codedWidth;
+            var height = frame.displayHeight || frame.codedHeight;
+            if (width && height && (canvas.width !== width || canvas.height !== height)) {
+              setVideoSize(width, height);
+            }
+            ctx.drawImage(frame, 0, 0, canvas.width, canvas.height);
+            counters.frames += 1;
+            if (info) {
+              counters.decodeMs += drawnAt - info.at;
+              pendingFrames.delete(frame.timestamp);
+              sampleLatency(info.captureTs);
+            }
+            decoderFailures = 0;
+            markFirstFrame();
+          } finally {
+            frame.close();
+          }
+        }
+
+        // 不支持 WebCodecs 时切到 JPEG 兼容模式
+        function switchToJpeg(reason) {
+          mode = 'jpeg';
+          teardownDecoder();
+          decoderConfig = null;
+          decoderFailures = 0;
+          pendingFrames.clear();
+          lastDecodeTs = 0;
+          setCodecLabel('JPEG');
+          setNote('当前浏览器使用兼容模式（JPEG）');
+          sendText({ type: 'set-codec', codec: 'jpeg' });
+          if (reason) showToast(reason, 3000);
+        }
+
+        function resetPipeline() {
+          teardownDecoder();
+          decoderConfig = null;
+          decoderFailures = 0;
+          pendingFrames.clear();
+          mode = 'h264';
+          lastDecodeTs = 0;
+          jpegBusy = false;
+          hasFrame = false;
+          clearFrameWatchdog();
+          setCodecLabel('H.264');
+          setNote('');
+        }
+
+        function markFirstFrame() {
+          if (hasFrame) return;
+          hasFrame = true;
+          clearFrameWatchdog();
+          if (!overlay.hidden && overlay.dataset.kind === 'status') hideOverlay();
+          showControls(); // 进入播放后 3 秒自动隐藏控制条
+        }
+
+        function requestKeyframe(force) {
+          var now = performance.now();
+          if (!force && now - lastKeyRequest < 500) return; // 最多每 500ms 请求一次
+          lastKeyRequest = now;
+          sendText({ type: 'request-keyframe' });
+        }
+
+        // ==================== 布局与绘制 ====================
+        function setVideoSize(width, height) {
+          if (!width || !height) return;
+          if (canvas.width === width && canvas.height === height) return;
+          canvas.width = width;
+          canvas.height = height;
+          ctx.fillStyle = '#000';
+          ctx.fillRect(0, 0, width, height);
+          applyLayout();
+        }
+
+        // 画布内部分辨率保持视频原始尺寸，CSS 尺寸按 fit 模式重算显示矩形。
+        function applyLayout() {
+          var width = canvas.width;
+          var height = canvas.height;
+          if (!width || !height) return;
+          var viewWidth = window.innerWidth;
+          var viewHeight = window.innerHeight;
+          var scale =
+            fitMode === 'cover'
+              ? Math.max(viewWidth / width, viewHeight / height)
+              : Math.min(viewWidth / width, viewHeight / height);
+          var drawWidth = Math.round(width * scale);
+          var drawHeight = Math.round(height * scale);
+          canvas.style.width = drawWidth + 'px';
+          canvas.style.height = drawHeight + 'px';
+          canvas.style.left = Math.round((viewWidth - drawWidth) / 2) + 'px';
+          canvas.style.top = Math.round((viewHeight - drawHeight) / 2) + 'px';
+        }
+
+        function toggleFit() {
+          fitMode = fitMode === 'contain' ? 'cover' : 'contain';
+          applyLayout();
+          var contain = fitMode === 'contain';
+          btnFit.textContent = contain ? '适应' : '铺满';
+          btnFit.setAttribute(
+            'aria-label',
+            contain ? '当前适应屏幕，切换为铺满裁切' : '当前铺满裁切，切换为适应屏幕'
+          );
+        }
+
+        // ==================== 统计 ====================
+        function countDrop() {
+          counters.dropped += 1;
+          totalDropped += 1;
+        }
+
+        function sampleLatency(captureTs) {
+          if (!Number.isFinite(captureTs) || !Number.isFinite(skew)) return;
+          var raw = Date.now() - captureTs - skew;
+          if (raw < -1000 || raw > 10000) return; // 时钟异常值丢弃
+          latencies.push(Math.min(10000, Math.max(0, raw)));
+          if (latencies.length > 10) latencies.shift();
+        }
+
+        function medianLatency() {
+          if (!latencies.length) return 0;
+          var sorted = latencies.slice().sort(function (a, b) {
+            return a - b;
+          });
+          return sorted[Math.floor(sorted.length / 2)];
+        }
+
+        function formatOsd(data) {
+          return (
+            data.fps.toFixed(1) +
+            ' fps · ' +
+            data.mbps.toFixed(1) +
+            ' Mbps · ' +
+            Math.round(data.latency || 0) +
+            ' ms · 丢帧 ' +
+            totalDropped +
+            ' · ' +
+            codecLabel
+          );
+        }
+
+        function setCodecLabel(label) {
+          codecLabel = label;
+          osdLine.textContent = formatOsd(lastOsd);
+        }
+
+        function setNote(text) {
+          osdNote.textContent = text || '';
+          osdNote.hidden = !text;
+        }
+
+        function startStats() {
+          if (statsTimer) return;
+          statsTimer = window.setInterval(reportStats, 1000);
+        }
+
+        function reportStats() {
+          var now = performance.now();
+          var elapsed = Math.max(0.2, (now - counters.since) / 1000);
+          var fps = counters.frames / elapsed;
+          var mbps = (counters.bytes * 8) / 1e6 / elapsed;
+          var decodeMs = counters.frames > 0 ? counters.decodeMs / counters.frames : 0;
+          lastOsd = { fps: fps, mbps: mbps, latency: medianLatency() };
+          osdLine.textContent = formatOsd(lastOsd);
+          sendText({
+            type: 'stats',
+            recv: counters.recv,
+            dropped: counters.dropped,
+            decodeMs: Math.round(decodeMs * 10) / 10,
+            rttMs: Math.round(rttMs * 10) / 10,
+            fps: Math.round(fps * 10) / 10,
+          });
+          counters.recv = 0;
+          counters.frames = 0;
+          counters.decodeMs = 0;
+          counters.bytes = 0;
+          counters.dropped = 0;
+          counters.since = now;
+        }
+
+        // ==================== 提示层 ====================
+        function showOverlay(text, actionLabel, kind, note) {
+          overlayText.textContent = text;
+          overlay.dataset.kind = kind || 'status';
+          overlayBtn.hidden = !actionLabel;
+          if (actionLabel) overlayBtn.textContent = actionLabel;
+          overlayNote.textContent = note || '';
+          overlayNote.hidden = !note;
+          overlay.hidden = false;
+        }
+
+        function hideOverlay() {
+          overlay.hidden = true;
+        }
+
+        // 连接建立后 8 秒仍没有任何二进制帧：提示电脑端可能已停止投射。
+        function armFrameWatchdog() {
+          clearFrameWatchdog();
+          frameWatchdog = window.setTimeout(function () {
+            frameWatchdog = 0;
+            if (hasFrame || stage.hidden) return;
+            // 不覆盖配对提示与错误提示。
+            if (!overlay.hidden && overlay.dataset.kind === 'error') return;
+            showOverlay(
+              '等待电脑画面…',
+              null,
+              'status',
+              '电脑端可能已停止投射或正在调整画质'
+            );
+          }, FRAME_WATCHDOG_MS);
+        }
+
+        function clearFrameWatchdog() {
+          clearTimeout(frameWatchdog);
+          frameWatchdog = 0;
+        }
+
+        function showToast(text, duration) {
+          tip.textContent = text;
+          tip.hidden = false;
+          tip.classList.remove('gone');
+          clearTimeout(tipTimer);
+          tipTimer = window.setTimeout(function () {
+            tip.classList.add('gone');
+            tipTimer = window.setTimeout(function () {
+              tip.hidden = true;
+            }, 400);
+          }, duration || 2000);
+        }
+
+        function showHelp(text) {
+          helpText.textContent = text;
+          help.hidden = false;
+          clearTimeout(helpTimer);
+          helpTimer = window.setTimeout(hideHelp, 6000);
+        }
+
+        function hideHelp() {
+          help.hidden = true;
+          clearTimeout(helpTimer);
+          helpTimer = 0;
+        }
+
+        // ==================== 控制条 ====================
+        function showControls() {
+          controls.classList.remove('is-hidden');
+          clearTimeout(hideTimer);
+          hideTimer = window.setTimeout(hideControls, 3000);
+        }
+
+        function hideControls() {
+          controls.classList.add('is-hidden');
+          clearTimeout(hideTimer);
+          hideTimer = 0;
+        }
+
+        function toggleControls() {
+          if (controls.classList.contains('is-hidden')) showControls();
+          else hideControls();
+        }
+
+        // ==================== 全屏与沉浸 ====================
+        function syncFullscreenLabel() {
+          var active = Boolean(document.fullscreenElement || document.webkitFullscreenElement);
+          var on = active || immersive;
+          btnFull.textContent = on ? '退出' : '全屏';
+          btnFull.setAttribute('aria-label', on ? '退出全屏' : '进入全屏');
+        }
+
+        function setImmersive(value) {
+          immersive = value;
+          document.body.classList.toggle('immersive', value);
+          syncFullscreenLabel();
+          if (value) {
+            hideControls();
+            showHelp('iPad 可分享 → 添加到主屏幕后从主屏幕打开以获得全屏');
+          } else {
+            hideHelp();
+          }
+          applyLayout();
+        }
+
+        function toggleFullscreen() {
+          if (document.fullscreenElement) {
+            var exited = document.exitFullscreen();
+            if (exited && typeof exited.catch === 'function') exited.catch(function () {});
+            return;
+          }
+          if (document.webkitFullscreenElement) {
+            try {
+              document.webkitExitFullscreen();
+            } catch (error) {
+              /* 忽略 */
+            }
+            return;
+          }
+          if (immersive) {
+            setImmersive(false);
+            return;
+          }
+          var root = document.documentElement;
+          var request = root.requestFullscreen || root.webkitRequestFullscreen;
+          if (request) {
+            var result;
+            try {
+              result = request.call(root);
+            } catch (error) {
+              result = null;
+            }
+            if (result && typeof result.then === 'function') {
+              result.then(null, function () {
+                setImmersive(true); // 元素全屏被拒绝时退回沉浸模式
+              });
+            }
+            return;
+          }
+          setImmersive(true);
+        }
+
+        // ==================== 防熄屏 ====================
+        function acquireWakeLock() {
+          if (!navigator.wakeLock || typeof navigator.wakeLock.request !== 'function') return;
+          if (wakeLock || document.visibilityState !== 'visible') return;
+          navigator.wakeLock
+            .request('screen')
+            .then(function (lock) {
+              wakeLock = lock;
+              lock.addEventListener('release', function () {
+                wakeLock = null;
+              });
+            })
+            .catch(function () {
+              wakeLock = null; // 非安全上下文等场景静默忽略
+            });
+        }
+
+        // ==================== 事件绑定 ====================
+        codeInput.addEventListener('input', function () {
+          var digits = codeInput.value.replace(/\D+/g, '').slice(0, 6);
+          if (digits !== codeInput.value) codeInput.value = digits;
+          if (pairError.textContent) setPairError('');
+          syncPairButton();
+        });
+
+        codeInput.addEventListener('keydown', function (event) {
+          if (event.key !== 'Enter') return;
+          event.preventDefault();
+          var value = codeInput.value.trim();
+          if (value.length !== 6) {
+            setPairError('请输入 6 位配对码');
+            return;
+          }
+          submitPair({ code: value });
+        });
+
+        pairForm.addEventListener('submit', function (event) {
+          event.preventDefault();
+          var code = codeInput.value.trim();
+          if (code.length !== 6) {
+            setPairError('请输入 6 位配对码');
+            return;
+          }
+          submitPair({ code: code });
+        });
+
+        btnPair.addEventListener('click', function () {
+          startPairing();
+        });
+
+        overlayBtn.addEventListener('click', function () {
+          startPairing();
+        });
+
+        btnFull.addEventListener('click', function () {
+          toggleFullscreen();
+          showControls();
+        });
+
+        btnFit.addEventListener('click', function () {
+          toggleFit();
+          showControls();
+        });
+
+        btnStats.addEventListener('click', function () {
+          osd.hidden = !osd.hidden;
+          btnStats.setAttribute('aria-pressed', osd.hidden ? 'false' : 'true');
+          btnStats.setAttribute(
+            'aria-label',
+            osd.hidden ? '显示统计信息' : '隐藏统计信息'
+          );
+          showControls();
+        });
+
+        helpClose.addEventListener('click', hideHelp);
+
+        stage.addEventListener('click', function (event) {
+          var target = event.target;
+          if (target && target.closest && target.closest('#controls')) return;
+          if (target && target.closest && target.closest('#overlay')) return;
+          if (target && target.closest && target.closest('#help')) return;
+          toggleControls();
+        });
+
+        stage.addEventListener('pointermove', showControls);
+        stage.addEventListener(
+          'touchstart',
+          function () {
+            showControls();
+          },
+          { passive: true }
+        );
+
+        window.addEventListener('resize', applyLayout);
+        window.addEventListener('orientationchange', function () {
+          window.setTimeout(applyLayout, 250);
+        });
+
+        document.addEventListener('fullscreenchange', function () {
+          syncFullscreenLabel();
+          applyLayout();
+        });
+        document.addEventListener('webkitfullscreenchange', function () {
+          syncFullscreenLabel();
+          applyLayout();
+        });
+
+        document.addEventListener('visibilitychange', function () {
+          if (document.visibilityState === 'visible') {
+            acquireWakeLock();
+            if (socket && socket.readyState === WebSocket.OPEN) requestKeyframe(true);
+          }
+        });
+
+        window.addEventListener('pagehide', function () {
+          closeSocket();
+        });
+
+        // 禁止双指缩放 / 双击缩放
+        document.addEventListener('gesturestart', function (event) {
+          event.preventDefault();
+        });
+        document.addEventListener(
+          'dblclick',
+          function (event) {
+            event.preventDefault();
+          },
+          { passive: false }
+        );
+
+        // ==================== 启动 ====================
+        function boot() {
+          startStats();
+          var ticket = '';
+          try {
+            ticket = new URLSearchParams(location.search).get('t') || '';
+          } catch (error) {
+            ticket = '';
+          }
+
+          if (ticket) {
+            pairView.hidden = true;
+            stage.hidden = false;
+            showOverlay('正在配对…', null, 'status');
+            exchange({ ticket: ticket })
+              .then(function (data) {
+                token = data.token;
+                saveToken(token);
+                attempts = 0;
+                stripTicket();
+                hideOverlay();
+                showToast('点击画面显示或隐藏控制条', 2000);
+                connect();
+              })
+              .catch(function (error) {
+                showPair(error.message);
+              });
+            return;
+          }
+
+          var saved = readToken();
+          if (saved) {
+            token = saved;
+            pairView.hidden = true;
+            stage.hidden = false;
+            showOverlay('正在连接电脑…', null, 'status');
+            showToast('点击画面显示或隐藏控制条', 2000);
+            connect();
+            return;
+          }
+
+          showPair('');
+        }
+
+        boot();
+      })();
+    </script>
+  </body>
+</html>

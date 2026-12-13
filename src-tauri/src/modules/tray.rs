@@ -1058,6 +1058,8 @@ pub fn handle_menu_event(app: &AppHandle, id: &str) -> bool {
                 state
                     .quitting
                     .store(true, std::sync::atomic::Ordering::SeqCst);
+                // 退出前停止采集、断开观看端并注销 mDNS，避免端口与设备残留。
+                state.deskmate.shutdown();
             }
             app.exit(0);
             true

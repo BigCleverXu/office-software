@@ -31,7 +31,7 @@ parking_lot = "0.12"
 uuid = { version = "1", features = ["v4"] }
 chrono = { version = "0.4", features = ["serde"] }
 chrono-tz = { version = "0.10", features = ["filter-by-regex"] }
-tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "fs", "io-util", "process"] }
+tokio = { version = "1", features = ["rt-multi-thread", "macros", "time", "sync", "fs", "io-util", "process", "net"] }
 reqwest = { version = "0.12", default-features = false, features = ["json", "gzip", "stream", "rustls-tls"] }
 futures-util = "0.3"
 rusqlite = { version = "0.32", features = ["bundled", "backup"] }
@@ -47,10 +47,27 @@ sha2 = "0.10"
 tar = "0.4"
 lzma-rs = "0.3"
 sevenz-rust = "0.6"
+base64 = "0.22"
 sysinfo = { version = "0.40", default-features = false, features = ["system", "disk", "network", "gpu", "user"] }
 os_info = "3"
 hidapi = { version = "2", features = ["macos-shared-device"] }
 rdev = "0.5.3"
+axum = { version = "0.8", features = ["ws"] }
+mdns-sd = "0.22"
+if-addrs = "0.13"
+qrcode = "0.15"
+rand = "0.9"
+
+[dev-dependencies]
+tower = { version = "0.5", features = ["util"] }
+http-body-util = "0.1"
+
+[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
+xcap = "0.10"
+openh264 = "0.9"
+
+[target.'cfg(target_os = "macos")'.dependencies]
+core-graphics = "0.25"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -71,3 +88,14 @@ lto = true
 opt-level = "z"
 panic = "abort"
 strip = true
+
+# 屏幕采集、缩放与 RGB→YUV 属于每帧热点，单独用体积换性能；
+# 其余代码仍保持 opt-level = "z" 控制安装包体积。
+[profile.release.package.image]
+opt-level = 3
+
+[profile.release.package.openh264]
+opt-level = 3
+
+[profile.release.package.xcap]
+opt-level = 3
