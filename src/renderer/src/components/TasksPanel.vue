@@ -170,7 +170,6 @@ const FOOTER_TEXT = `数据来源：系统进程与性能接口，每 ${TASK_REF
       <div class="flex shrink-0 flex-col gap-3 px-6 py-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex min-w-0 items-center gap-2">
-            <h1 class="text-sm font-semibold tracking-tight">任务</h1>
             <span class="text-caption truncate" :class="statusTone">
               {{ updatedText }}
             </span>

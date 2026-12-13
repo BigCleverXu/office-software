@@ -201,16 +201,13 @@ onUnmounted(() => {
   <div class="flex h-full flex-col">
     <div class="min-h-0 flex-1 overflow-y-auto scroll-py-2">
       <div class="flex flex-col gap-4 px-6 py-4">
-        <div class="flex min-w-0 flex-col gap-1">
-          <h1 class="text-title">喝水</h1>
-          <div class="flex flex-wrap items-baseline gap-2" aria-live="polite">
-            <span class="num text-2xl font-semibold">
-              {{ todayCount }} 杯
-            </span>
-            <span class="text-muted-foreground num font-mono text-base">
-              {{ formatWaterAmount(todayTotalMl) }}
-            </span>
-          </div>
+        <div class="flex flex-wrap items-baseline gap-2" aria-live="polite">
+          <span class="num text-2xl font-semibold">
+            {{ todayCount }} 杯
+          </span>
+          <span class="text-muted-foreground num font-mono text-base">
+            {{ formatWaterAmount(todayTotalMl) }}
+          </span>
         </div>
 
         <div

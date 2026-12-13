@@ -137,14 +137,14 @@ watch([() => props.modules, () => props.collapsed], () => {
   >
     <div
       data-tauri-drag-region
-      class="flex h-14 shrink-0 items-center gap-3 border-b border-sidebar-border px-3"
+      class="flex h-12 shrink-0 items-center gap-3 border-b border-border/70"
+      :class="collapsed ? 'justify-center' : 'pl-5 pr-4'"
     >
-      <div
-        class="from-primary to-primary/75 text-primary-foreground ring-primary/25 shadow-soft flex size-8 shrink-0 items-center justify-center rounded-lg bg-gradient-to-br ring-1"
+      <Bell class="size-4 shrink-0 text-primary" aria-hidden="true" />
+      <span
+        v-if="!collapsed"
+        class="animate-fade-in truncate text-sm font-medium tracking-[-0.01em] text-sidebar-foreground/85"
       >
-        <Bell class="size-4" />
-      </div>
-      <span v-if="!collapsed" class="animate-fade-in text-heading truncate">
         定时提醒
       </span>
     </div>

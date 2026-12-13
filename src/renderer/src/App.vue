@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, onUnmounted, ref, watch } from 'vue'
 import { useLocalStorage, usePreferredDark, useWindowSize } from '@vueuse/core'
-import { Loader2, Settings } from 'lucide-vue-next'
+import { Loader2 } from 'lucide-vue-next'
 import type { AppModuleId } from '@shared/navigation'
 import { DEFAULT_MODULE } from '@shared/navigation'
 import { DEFAULT_APP_SETTINGS } from '@shared/settings'
@@ -70,11 +70,6 @@ const currentModule = computed(
     visibleModules.value.find((module) => module.id === active.value) ??
     visibleModules.value[0] ??
     MODULES[0]
-)
-
-/** 顶栏模块徽章图标：设置页使用齿轮，其余沿用当前模块图标 */
-const headerIcon = computed(() =>
-  showSettings.value ? Settings : currentModule.value.icon
 )
 
 const pageTitle = computed(() =>
@@ -175,24 +170,19 @@ onUnmounted(() => {
       <div class="flex min-w-0 flex-1 flex-col">
         <header
           data-tauri-drag-region
-          class="border-border/70 bg-background/80 flex h-14 shrink-0 items-center gap-3 border-b backdrop-blur-xl"
+          class="border-border/70 flex h-12 shrink-0 items-center gap-3 border-b"
           :class="isWindows ? 'pl-6 pr-36' : 'px-6'"
         >
-          <div
-            class="from-primary to-primary/75 text-primary-foreground ring-primary/25 shadow-soft flex size-9 shrink-0 items-center justify-center rounded-xl bg-gradient-to-br ring-1"
+          <h1 class="text-title shrink-0">{{ pageTitle }}</h1>
+          <span
+            class="bg-border hidden h-3 w-px shrink-0 min-[880px]:block"
+            aria-hidden="true"
+          />
+          <p
+            class="text-caption text-muted-foreground hidden min-w-0 truncate min-[880px]:block"
           >
-            <component :is="headerIcon" class="size-4" />
-          </div>
-          <div class="flex min-w-0 flex-col">
-            <h1 class="text-title">
-              {{ pageTitle }}
-            </h1>
-            <p
-              class="text-caption text-muted-foreground hidden truncate min-[880px]:block"
-            >
-              {{ pageDescription }}
-            </p>
-          </div>
+            {{ pageDescription }}
+          </p>
         </header>
 
         <div class="app-canvas min-w-0 flex-1 overflow-hidden">

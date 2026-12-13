@@ -22,7 +22,7 @@ const close = (): void => {
 <template>
   <div
     v-if="isWindows"
-    class="app-no-drag fixed top-0 right-0 z-50 flex h-14 items-stretch"
+    class="app-no-drag fixed top-0 right-0 z-50 flex h-12 items-stretch"
   >
     <button
       type="button"

@@ -166,7 +166,6 @@ const FOOTER_TEXT = `数据来源：设备自身上报或系统蓝牙属性，�
       <div class="flex flex-col gap-4 px-6 py-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex min-w-0 items-center gap-2">
-            <h1 class="text-title">设备</h1>
             <span class="num text-caption truncate" :class="statusTone">
               {{ updatedText }}
             </span>

@@ -245,7 +245,6 @@ const FOOTER_TEXT =
       <div class="flex flex-col gap-4 px-6 py-4">
         <div class="flex flex-wrap items-center justify-between gap-3">
           <div class="flex min-w-0 items-center gap-2">
-            <h1 class="text-sm font-semibold tracking-tight">积存金</h1>
             <span class="text-caption truncate" :class="statusTone">
               {{ updatedText }}
             </span>

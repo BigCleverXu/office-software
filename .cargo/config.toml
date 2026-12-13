@@ -1,0 +1,4 @@
+[env]
+# chrono-tz 仅编译实际使用的时区（market.rs 使用 America/New_York）。
+# 未设置该变量时回退为全量时区数据，构建仍可成功，仅二进制体积回升。
+CHRONO_TZ_TIMEZONE_FILTER = "America/New_York"

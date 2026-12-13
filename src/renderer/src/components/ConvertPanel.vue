@@ -62,16 +62,6 @@ const formatNames = computed(() => {
 /** 待转换文件路径，供格式弹窗做兼容性检查 */
 const pendingPaths = computed(() => pending.value.map((file) => file.path))
 
-const headerText = computed(() => {
-  if (loading.value) {
-    return '正在加载转换能力…'
-  }
-  if (pending.value.length === 0) {
-    return '拖入文件后点击开始转换'
-  }
-  return `共 ${pending.value.length} 个待转换文件`
-})
-
 function detectLabel(path: string): string | null {
   const name = fileBaseName(path)
   const dot = name.lastIndexOf('.')
@@ -173,13 +163,7 @@ const dismissError = (): void => {
 
 <template>
   <div class="flex h-full flex-col">
-    <div class="shrink-0 px-6 py-4">
-      <p class="text-caption text-muted-foreground num min-w-0">
-        {{ headerText }}
-      </p>
-    </div>
-
-    <div class="min-h-0 flex-1 overflow-y-auto px-6 pb-6">
+    <div class="min-h-0 flex-1 overflow-y-auto px-6 pt-4 pb-6">
       <div
         v-if="error"
         class="bg-destructive/10 border-destructive/25 text-destructive text-caption mb-4 flex items-center justify-between gap-2 rounded-md border px-3 py-2"
@@ -279,7 +263,11 @@ const dismissError = (): void => {
       class="bg-card flex shrink-0 items-center justify-between gap-3 border-t border-border px-6 py-3"
     >
       <p class="text-caption text-muted-foreground num min-w-0">
-        将按所选格式转换 {{ pending.length }} 个文件
+        {{
+          loading
+            ? '正在加载转换能力…'
+            : `将按所选格式转换 ${pending.length} 个文件`
+        }}
       </p>
       <Button
         class="shrink-0"
