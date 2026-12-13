@@ -113,6 +113,9 @@ mod tests {
         let mut loaded = store.load().expect("应能加载快照");
         assert_eq!(loaded.len(), 2);
         assert_eq!(loaded.saved_at, Some(42));
+        // 索引按平台文件系统语义匹配：Linux 区分大小写，macOS / Windows 不区分
+        assert!(loaded.find_path("/tmp/root/docs/Readme.md").is_some());
+        #[cfg(any(target_os = "windows", target_os = "macos"))]
         assert!(loaded.find_path("/tmp/root/docs/readme.md").is_some());
         let _ = std::fs::remove_dir_all(&dir);
     }

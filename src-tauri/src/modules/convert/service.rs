@@ -2156,9 +2156,15 @@ mod tests {
             .as_deref()
             .unwrap_or_default()
             .starts_with("https://"));
-        // 未托管且系统已安装：可用且来源为 system
-        assert!(ffmpeg.available, "测试机应已安装 FFmpeg");
-        assert_eq!(ffmpeg.source, "system");
+        // 未托管时按系统是否安装区分来源：CI 等测试机可能未预装 FFmpeg
+        assert_eq!(
+            ffmpeg.source,
+            if ffmpeg.available {
+                "system"
+            } else {
+                "missing"
+            }
+        );
         assert!(ffmpeg.managed_version.is_none());
         assert!(!ffmpeg.installing);
         let _ = std::fs::remove_dir_all(&dir);
