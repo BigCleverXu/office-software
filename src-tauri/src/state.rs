@@ -10,6 +10,7 @@ use crate::modules::market::MarketService;
 use crate::modules::news::NewsStore;
 use crate::modules::notes::NoteStore;
 use crate::modules::settings::SettingsStore;
+use crate::modules::shortcuts::ShortcutService;
 use crate::modules::sites::{QuickSiteGroupStore, QuickSiteStore};
 use crate::modules::tasks::TaskService;
 use crate::modules::tray::TrayService;
@@ -45,6 +46,7 @@ pub struct AppState {
     pub tasks: Arc<TaskService>,
     pub tray: Arc<TrayService>,
     pub update: Arc<UpdateService>,
+    pub shortcuts: Arc<ShortcutService>,
 }
 
 pub fn platform_id() -> String {

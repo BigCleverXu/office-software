@@ -17,6 +17,7 @@ tauri-build = { version = "2", features = [] }
 tauri = { version = "2", features = ["tray-icon", "image-png"] }
 tauri-plugin-autostart = "2"
 tauri-plugin-dialog = "2"
+tauri-plugin-global-shortcut = "2"
 tauri-plugin-notification = "2"
 tauri-plugin-opener = "2"
 tauri-plugin-single-instance = "2"
@@ -49,6 +50,7 @@ sevenz-rust = "0.6"
 sysinfo = { version = "0.40", default-features = false, features = ["system", "disk", "network", "gpu", "user"] }
 os_info = "3"
 hidapi = { version = "2", features = ["macos-shared-device"] }
+rdev = "0.5.3"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

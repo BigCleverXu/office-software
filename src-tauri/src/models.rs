@@ -91,6 +91,10 @@ pub const TRAY_REFRESH_INTERVAL_OPTIONS: [i64; 4] = [15, 30, 60, 120];
 pub const TRAY_LOW_BATTERY_OPTIONS: [i64; 3] = [10, 20, 30];
 pub const DEFAULT_TRAY_REFRESH_INTERVAL_SEC: i64 = 30;
 pub const DEFAULT_TRAY_LOW_BATTERY_THRESHOLD: i64 = 20;
+/// 默认唤起主窗口的全局快捷键（CommandOrControl 按平台展开）。
+pub const DEFAULT_GLOBAL_SHORTCUT: &str = "CommandOrControl+Shift+Space";
+/// 全局快捷键字符串最大长度，与前端截断长度一致。
+pub const GLOBAL_SHORTCUT_MAX_LENGTH: usize = 64;
 
 #[derive(Debug, Clone, Serialize, Deserialize, PartialEq, Eq)]
 #[serde(rename_all = "camelCase")]
@@ -106,6 +110,8 @@ pub struct AppSettings {
     pub tray_low_battery_threshold: i64,
     /// 是否发送低电量系统通知
     pub tray_low_battery_notify: bool,
+    /// 唤起主窗口的全局快捷键（accelerator）
+    pub global_shortcut: String,
 }
 
 impl Default for AppSettings {
@@ -118,6 +124,7 @@ impl Default for AppSettings {
             tray_battery_refresh_sec: DEFAULT_TRAY_REFRESH_INTERVAL_SEC,
             tray_low_battery_threshold: DEFAULT_TRAY_LOW_BATTERY_THRESHOLD,
             tray_low_battery_notify: true,
+            global_shortcut: DEFAULT_GLOBAL_SHORTCUT.to_string(),
         }
     }
 }
@@ -187,6 +194,19 @@ pub fn normalize_app_settings(value: &serde_json::Value) -> AppSettings {
         .get("trayLowBatteryNotify")
         .and_then(|value| value.as_bool())
         .unwrap_or(true);
+    // 缺失 / 非字符串 / 空串回退默认，合法值 trim 后按上限截断。
+    let global_shortcut = record
+        .get("globalShortcut")
+        .and_then(|value| value.as_str())
+        .map(str::trim)
+        .filter(|value| !value.is_empty())
+        .map(|value| {
+            value
+                .chars()
+                .take(GLOBAL_SHORTCUT_MAX_LENGTH)
+                .collect::<String>()
+        })
+        .unwrap_or_else(|| DEFAULT_GLOBAL_SHORTCUT.to_string());
     AppSettings {
         launch_at_login: launch,
         theme: theme.to_string(),
@@ -199,6 +219,7 @@ pub fn normalize_app_settings(value: &serde_json::Value) -> AppSettings {
         tray_battery_refresh_sec,
         tray_low_battery_threshold,
         tray_low_battery_notify,
+        global_shortcut,
     }
 }
 
@@ -803,6 +824,36 @@ mod tests {
         assert_eq!(broken.tray_battery_refresh_sec, 30);
         assert_eq!(broken.tray_low_battery_threshold, 20);
         assert!(broken.tray_low_battery_notify);
+    }
+
+    #[test]
+    fn global_shortcut_normalize() {
+        // 默认值：缺失字段与 Default 实现保持一致。
+        let defaults = normalize_app_settings(&json!({}));
+        assert_eq!(defaults.global_shortcut, DEFAULT_GLOBAL_SHORTCUT);
+        assert_eq!(
+            AppSettings::default().global_shortcut,
+            DEFAULT_GLOBAL_SHORTCUT
+        );
+
+        // 合法值保留并去除首尾空白。
+        let custom = normalize_app_settings(&json!({ "globalShortcut": "  Alt+Shift+K  " }));
+        assert_eq!(custom.global_shortcut, "Alt+Shift+K");
+
+        // 非法类型与空白串回退默认值。
+        let broken = normalize_app_settings(&json!({ "globalShortcut": 42 }));
+        assert_eq!(broken.global_shortcut, DEFAULT_GLOBAL_SHORTCUT);
+        let blank = normalize_app_settings(&json!({ "globalShortcut": "   " }));
+        assert_eq!(blank.global_shortcut, DEFAULT_GLOBAL_SHORTCUT);
+
+        // 超长字符串按上限截断。
+        let long = normalize_app_settings(&json!({
+            "globalShortcut": "A".repeat(GLOBAL_SHORTCUT_MAX_LENGTH + 10)
+        }));
+        assert_eq!(
+            long.global_shortcut.chars().count(),
+            GLOBAL_SHORTCUT_MAX_LENGTH
+        );
     }
 
     #[test]

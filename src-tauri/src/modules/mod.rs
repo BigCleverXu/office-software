@@ -9,6 +9,7 @@ pub mod market;
 pub mod news;
 pub mod notes;
 pub mod settings;
+pub mod shortcuts;
 pub mod sites;
 pub mod tasks;
 pub mod tray;

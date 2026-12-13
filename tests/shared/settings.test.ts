@@ -15,6 +15,7 @@ import {
   normalizeVisibleModules,
   type ImportBackupResult
 } from '../../src/shared/settings'
+import { DEFAULT_GLOBAL_SHORTCUT } from '../../src/shared/shortcuts'
 
 describe('DEFAULT_APP_SETTINGS.visibleModules', () => {
   it('默认显示全部模块，且不是 APP_MODULE_IDS 的同一引用', () => {
@@ -66,7 +67,8 @@ describe('normalizeAppSettings.visibleModules', () => {
       trayBatteryEnabled: true,
       trayBatteryRefreshSec: 30,
       trayLowBatteryThreshold: 20,
-      trayLowBatteryNotify: true
+      trayLowBatteryNotify: true,
+      globalShortcut: 'CommandOrControl+Shift+Space'
     })
   })
 
@@ -78,7 +80,8 @@ describe('normalizeAppSettings.visibleModules', () => {
       trayBatteryEnabled: true,
       trayBatteryRefreshSec: 30,
       trayLowBatteryThreshold: 20,
-      trayLowBatteryNotify: true
+      trayLowBatteryNotify: true,
+      globalShortcut: 'CommandOrControl+Shift+Space'
     })
   })
 
@@ -146,6 +149,36 @@ describe('托盘电量设置', () => {
     expect(normalizeTrayLowBatteryThreshold(25)).toBe(20)
     expect(normalizeTrayLowBatteryThreshold('20')).toBe(20)
     expect(normalizeTrayLowBatteryThreshold({})).toBe(20)
+  })
+})
+
+describe('全局快捷键设置', () => {
+  it('默认值来自 DEFAULT_GLOBAL_SHORTCUT', () => {
+    expect(DEFAULT_APP_SETTINGS.globalShortcut).toBe(DEFAULT_GLOBAL_SHORTCUT)
+    expect(DEFAULT_GLOBAL_SHORTCUT).toBe('CommandOrControl+Shift+Space')
+  })
+
+  it('保留合法自定义值并去除首尾空白', () => {
+    expect(
+      normalizeAppSettings({ globalShortcut: '  Alt+Shift+K  ' }).globalShortcut
+    ).toBe('Alt+Shift+K')
+  })
+
+  it('非字符串与空白串回退默认值', () => {
+    expect(normalizeAppSettings({ globalShortcut: 42 }).globalShortcut).toBe(
+      DEFAULT_GLOBAL_SHORTCUT
+    )
+    expect(normalizeAppSettings({ globalShortcut: null }).globalShortcut).toBe(
+      DEFAULT_GLOBAL_SHORTCUT
+    )
+    expect(normalizeAppSettings({ globalShortcut: '   ' }).globalShortcut).toBe(
+      DEFAULT_GLOBAL_SHORTCUT
+    )
+  })
+
+  it('超长值截断到 64 字符', () => {
+    const normalized = normalizeAppSettings({ globalShortcut: 'A'.repeat(80) })
+    expect(normalized.globalShortcut).toBe('A'.repeat(64))
   })
 })
 

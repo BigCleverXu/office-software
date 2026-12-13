@@ -15,6 +15,7 @@ use modules::market::{self, MarketService};
 use modules::news::NewsStore;
 use modules::notes::NoteStore;
 use modules::settings::SettingsStore;
+use modules::shortcuts::{self, ShortcutService};
 use modules::sites::{QuickSiteGroupStore, QuickSiteStore};
 use modules::tasks::TaskService;
 use modules::update::{self, UpdateService};
@@ -25,6 +26,7 @@ use std::sync::atomic::AtomicBool;
 use std::sync::Arc;
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{Manager, WebviewUrl, WebviewWindowBuilder};
+use tauri_plugin_global_shortcut::ShortcutState;
 
 #[tauri::command]
 fn ping() -> String {
@@ -41,12 +43,34 @@ fn bootstrap_script(settings: &AppSettings) -> String {
     format!("window.__APP_BOOTSTRAP__ = {payload};")
 }
 
-fn show_main(app: &tauri::AppHandle) {
+pub(crate) fn show_main(app: &tauri::AppHandle) {
     if let Some(window) = app.get_webview_window("main") {
         let _ = window.show();
         let _ = window.unminimize();
         let _ = window.set_focus();
     }
+}
+
+/// 全局快捷键的开关语义：窗口已在前台时隐藏，否则显示并聚焦。
+/// 托盘点击与二次启动仍使用只显示的 `show_main`，避免误隐藏。
+pub(crate) fn toggle_main(app: &tauri::AppHandle) {
+    let Some(window) = app.get_webview_window("main") else {
+        return;
+    };
+    let visible = window.is_visible().unwrap_or(false);
+    let focused = window.is_focused().unwrap_or(false);
+    if should_hide_on_toggle(visible, focused) {
+        let _ = window.hide();
+    } else {
+        let _ = window.show();
+        let _ = window.unminimize();
+        let _ = window.set_focus();
+    }
+}
+
+/// 仅当窗口可见且拥有焦点时才隐藏；最小化、被其他窗口遮挡时仍应唤回前台。
+fn should_hide_on_toggle(visible: bool, focused: bool) -> bool {
+    visible && focused
 }
 
 fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
@@ -98,6 +122,15 @@ pub fn run() {
         .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
             show_main(app);
         }))
+        .plugin(
+            tauri_plugin_global_shortcut::Builder::new()
+                .with_handler(|app, _shortcut, event| {
+                    if event.state() == ShortcutState::Pressed {
+                        toggle_main(app);
+                    }
+                })
+                .build(),
+        )
         .register_asynchronous_uri_scheme_protocol("app-file", |ctx, request, responder| {
             let app = ctx.app_handle().clone();
             let uri = request.uri().to_string();
@@ -152,6 +185,13 @@ pub fn run() {
             modules::settings::settings_export_backup,
             modules::settings::settings_import_backup,
             modules::settings::settings_restart_app,
+            shortcuts::shortcuts_get,
+            shortcuts::shortcuts_apply,
+            shortcuts::shortcuts_reset,
+            shortcuts::shortcuts_begin_recording,
+            shortcuts::shortcuts_cancel_recording,
+            shortcuts::shortcuts_open_accessibility_settings,
+            shortcuts::shortcuts_recheck_permission,
             modules::market::market_get_state,
             modules::market::market_add_watch,
             modules::market::market_update_position,
@@ -256,6 +296,8 @@ pub fn run() {
             let update = Arc::new(UpdateService::new(app.package_info().version.to_string()));
             let sites = QuickSiteStore::new(database.clone());
             let site_groups = QuickSiteGroupStore::new(database.clone());
+            let shortcuts = Arc::new(ShortcutService::new());
+            let settings_for_shortcuts = settings.clone();
             let state = AppState {
                 db: database.clone(),
                 data_dir: storage_dir,
@@ -280,10 +322,27 @@ pub fn run() {
                 tasks,
                 tray: Arc::new(modules::tray::TrayService::new()),
                 update: update.clone(),
+                shortcuts: shortcuts.clone(),
             };
             let alarm_store = state.alarms.clone();
             let file_service = state.files.clone();
             app.manage(state);
+
+            // 启动注册需等待主线程执行插件的 run_on_main_thread，放到后台线程避免阻塞 setup。
+            {
+                let handle = app.handle().clone();
+                let service = shortcuts.clone();
+                let settings_store = settings_for_shortcuts;
+                std::thread::spawn(move || {
+                    let configured = settings_store.get().global_shortcut;
+                    let used = service.initialize(&handle, &configured);
+                    if used != configured {
+                        let _ =
+                            settings_store.update(&serde_json::json!({ "globalShortcut": used }));
+                    }
+                    modules::settings::emit_settings_changed(&handle);
+                });
+            }
 
             let script = bootstrap_script(&current_settings);
             let theme = match current_settings.theme.as_str() {
@@ -364,4 +423,18 @@ pub fn run() {
         })
         .run(tauri::generate_context!())
         .expect("error while running tauri application");
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn toggle_hides_only_when_visible_and_focused() {
+        // 前台可见时再按一次隐藏；最小化或被遮挡时仍唤回前台。
+        assert!(should_hide_on_toggle(true, true));
+        assert!(!should_hide_on_toggle(true, false));
+        assert!(!should_hide_on_toggle(false, true));
+        assert!(!should_hide_on_toggle(false, false));
+    }
 }

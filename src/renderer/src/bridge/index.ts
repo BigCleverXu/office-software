@@ -90,6 +90,7 @@ import type {
   EngineCatalogEntry,
   EngineInstallProgress
 } from '@shared/convert'
+import type { ShortcutApi, ShortcutStatus } from '@shared/shortcuts'
 
 /** 启动引导数据（由 Rust initialization_script 注入） */
 const bootstrap = window.__APP_BOOTSTRAP__ ?? {
@@ -363,6 +364,18 @@ const tasks: TaskApi = {
   onStateChanged: (callback) => subscribe('tasks:state-changed', callback)
 }
 
+const shortcuts: ShortcutApi = {
+  get: () => call<ShortcutStatus>('shortcuts_get'),
+  apply: (accelerator: string) =>
+    call<ShortcutStatus>('shortcuts_apply', { accelerator }),
+  reset: () => call<ShortcutStatus>('shortcuts_reset'),
+  beginRecording: () => call<void>('shortcuts_begin_recording'),
+  cancelRecording: () => call<ShortcutStatus>('shortcuts_cancel_recording'),
+  openAccessibilitySettings: () =>
+    call<void>('shortcuts_open_accessibility_settings'),
+  recheckPermission: () => call<ShortcutStatus>('shortcuts_recheck_permission')
+}
+
 /** 安装 window.api；重复调用保持幂等 */
 export function installBridge(): void {
   window.api = {
@@ -380,6 +393,7 @@ export function installBridge(): void {
     convert,
     quickSites,
     devices,
-    tasks
+    tasks,
+    shortcuts
   }
 }

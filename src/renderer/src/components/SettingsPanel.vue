@@ -26,6 +26,7 @@ import {
   TRAY_REFRESH_INTERVAL_OPTIONS
 } from '@shared/settings'
 import SettingsRow from '@/components/SettingsRow.vue'
+import ShortcutSettings from '@/components/ShortcutSettings.vue'
 import ConvertEngineManager from '@/components/convert/ConvertEngineManager.vue'
 import { MODULES } from '@/lib/modules'
 import { Button } from '@/components/ui/button'
@@ -69,7 +70,13 @@ const {
 const { checking, check } = useUpdateCheck()
 
 /** 设置分类标识 */
-type SettingsTab = 'general' | 'modules' | 'engines' | 'data' | 'about'
+type SettingsTab =
+  | 'general'
+  | 'shortcuts'
+  | 'modules'
+  | 'engines'
+  | 'data'
+  | 'about'
 
 interface SettingsTabItem {
   id: SettingsTab
@@ -78,6 +85,7 @@ interface SettingsTabItem {
 
 const SETTINGS_TABS: SettingsTabItem[] = [
   { id: 'general', label: '通用' },
+  { id: 'shortcuts', label: '快捷键' },
   { id: 'modules', label: '模块' },
   { id: 'engines', label: '转换引擎' },
   { id: 'data', label: '数据' },
@@ -557,6 +565,16 @@ const handleCheckUpdate = (): void => {
                 </SettingsRow>
               </CardContent>
             </Card>
+          </section>
+
+          <section
+            v-show="activeTab === 'shortcuts'"
+            id="settings-panel-shortcuts"
+            role="tabpanel"
+            aria-labelledby="settings-tab-shortcuts"
+            class="stagger-list flex flex-col gap-5"
+          >
+            <ShortcutSettings />
           </section>
 
           <section

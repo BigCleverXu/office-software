@@ -2,6 +2,7 @@
 // 仅依赖语言内置能力，主进程 / preload / 渲染层共用
 
 import { APP_MODULE_IDS, isAppModuleId, type AppModuleId } from './navigation'
+import { DEFAULT_GLOBAL_SHORTCUT } from './shortcuts'
 
 /** 主题模式：跟随系统 / 浅色 / 深色 */
 export type AppTheme = 'system' | 'light' | 'dark'
@@ -35,6 +36,8 @@ export interface AppSettings {
   trayLowBatteryThreshold: TrayLowBatteryThreshold
   /** 是否发送低电量系统通知 */
   trayLowBatteryNotify: boolean
+  /** 唤起主窗口的全局快捷键，持久化 accelerator */
+  globalShortcut: string
 }
 
 /** 默认设置（也是非法数据的兜底值） */
@@ -45,11 +48,15 @@ export const DEFAULT_APP_SETTINGS: AppSettings = {
   trayBatteryEnabled: true,
   trayBatteryRefreshSec: DEFAULT_TRAY_REFRESH_INTERVAL_SEC,
   trayLowBatteryThreshold: DEFAULT_TRAY_LOW_BATTERY_THRESHOLD,
-  trayLowBatteryNotify: true
+  trayLowBatteryNotify: true,
+  globalShortcut: DEFAULT_GLOBAL_SHORTCUT
 }
 
 /** 合法主题集合 */
 const APP_THEMES: readonly AppTheme[] = ['system', 'light', 'dark']
+
+/** 全局快捷键字符串最大长度（与后端 globalShortcut 截断长度一致） */
+const GLOBAL_SHORTCUT_MAX_LENGTH = 64
 
 /** 是否为合法主题值 */
 function isAppTheme(value: unknown): value is AppTheme {
@@ -102,7 +109,8 @@ export function normalizeTrayLowBatteryThreshold(
 /**
  * 逐字段校验设置：只接受普通对象，布尔字段非 boolean 回退默认，
  * theme 仅接受三个枚举值否则回退 'system'，visibleModules 逐项校验并回退全部模块，
- * 托盘字段按白名单档位校验并回退默认值，未知字段忽略。
+ * 托盘字段按白名单档位校验并回退默认值，globalShortcut 仅接受非空字符串并截断，
+ * 未知字段忽略。
  * 任何异常都返回默认设置（数组为新副本），不向调用方抛出。
  */
 export function normalizeAppSettings(raw: unknown): AppSettings {
@@ -133,7 +141,12 @@ export function normalizeAppSettings(raw: unknown): AppSettings {
       trayLowBatteryNotify:
         typeof record.trayLowBatteryNotify === 'boolean'
           ? record.trayLowBatteryNotify
-          : DEFAULT_APP_SETTINGS.trayLowBatteryNotify
+          : DEFAULT_APP_SETTINGS.trayLowBatteryNotify,
+      globalShortcut:
+        typeof record.globalShortcut === 'string' &&
+        record.globalShortcut.trim().length > 0
+          ? record.globalShortcut.trim().slice(0, GLOBAL_SHORTCUT_MAX_LENGTH)
+          : DEFAULT_APP_SETTINGS.globalShortcut
     }
   } catch {
     return { ...DEFAULT_APP_SETTINGS, visibleModules: [...APP_MODULE_IDS] }

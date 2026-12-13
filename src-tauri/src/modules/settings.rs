@@ -138,7 +138,7 @@ impl SettingsStore {
     }
 }
 
-fn view_state(state: &AppState) -> SettingsViewState {
+pub(crate) fn view_state(state: &AppState) -> SettingsViewState {
     SettingsViewState {
         settings: state.settings.get(),
         app_version: state.app_version.clone(),
@@ -146,6 +146,14 @@ fn view_state(state: &AppState) -> SettingsViewState {
         auto_launch_supported: true,
         platform: platform_id(),
     }
+}
+
+/// 广播最新设置快照，供快捷键等旁路服务在不持有 `State` 时通知前端。
+pub(crate) fn emit_settings_changed(app: &AppHandle) {
+    let Some(state) = app.try_state::<AppState>() else {
+        return;
+    };
+    let _ = app.emit("settings:changed", view_state(&state));
 }
 
 #[tauri::command]
@@ -157,8 +165,12 @@ pub fn settings_get(state: State<'_, AppState>) -> SettingsViewState {
 pub fn settings_update(
     app: AppHandle,
     state: State<'_, AppState>,
-    patch: serde_json::Value,
+    mut patch: serde_json::Value,
 ) -> SettingsViewState {
+    // 快捷键需真正注册到系统，只能走 shortcuts_* 命令，这里忽略该字段。
+    if let Some(object) = patch.as_object_mut() {
+        object.remove("globalShortcut");
+    }
     let before = state.settings.get();
     let next = state.settings.update(&patch);
     if before.launch_at_login != next.launch_at_login {
@@ -190,7 +202,7 @@ pub fn settings_update(
     if tray_changed {
         state.tray.request_refresh();
     }
-    let _ = app.emit("settings:changed", view.clone());
+    emit_settings_changed(&app);
     view
 }
 
