@@ -22,7 +22,11 @@ export default defineConfig({
       'reka-ui',
       'lunar-typescript',
       '@tauri-apps/api/core',
-      '@tauri-apps/api/event'
+      '@tauri-apps/api/event',
+      'pdfjs-dist',
+      'pdfjs-dist/legacy/build/pdf',
+      'docx-preview',
+      'xlsx'
     ]
   },
   // Tauri 需要固定端口，且忽略 target 目录的变更

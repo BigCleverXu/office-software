@@ -37,6 +37,8 @@ pub use index::kind_index_of;
 
 pub const MAX_RESULTS: i64 = 200;
 pub const MAX_TEXT_PREVIEW_BYTES: u64 = 204800;
+/// 文档内嵌预览体积上限（50 MB），超过后返回 unsupported
+pub const MAX_DOCUMENT_PREVIEW_BYTES: u64 = 52_428_800;
 pub const BINARY_SNIFF_BYTES: u64 = 8192;
 /// 快照超过该时长后在后台重建一次（24 小时）
 pub const REINDEX_INTERVAL_MS: i64 = 86_400_000;
@@ -193,10 +195,34 @@ fn content_type_of(path: &str) -> &'static str {
         "webm" => "video/webm",
         "mov" => "video/quicktime",
         "mkv" => "video/x-matroska",
-        "txt" | "md" | "csv" | "log" | "ini" | "conf" | "env" | "htm" | "html" | "xml" | "json"
-        | "yml" | "yaml" => "text/plain; charset=utf-8",
+        "pdf" => "application/pdf",
+        "docx" => "application/vnd.openxmlformats-officedocument.wordprocessingml.document",
+        "xlsx" => "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        "xls" => "application/vnd.ms-excel",
+        "csv" => "text/csv; charset=utf-8",
+        "txt" | "md" | "log" | "ini" | "conf" | "env" | "htm" | "html" | "xml" | "json" | "yml"
+        | "yaml" => "text/plain; charset=utf-8",
         _ => "application/octet-stream",
     }
+}
+
+/// 文档内嵌预览类型：pdf / docx / sheet，其余返回 None。
+fn document_preview_kind(extension: &str) -> Option<&'static str> {
+    match extension.to_ascii_lowercase().as_str() {
+        "pdf" => Some("pdf"),
+        "docx" => Some("docx"),
+        "xlsx" | "xls" => Some("sheet"),
+        _ => None,
+    }
+}
+
+/// 文档预览响应；类型不支持或体积超限时按 unsupported 返回。
+fn document_preview(extension: &str, size: i64, url: &str) -> Option<Value> {
+    let kind = document_preview_kind(extension)?;
+    if size.max(0) as u64 > MAX_DOCUMENT_PREVIEW_BYTES {
+        return Some(json!({ "type": "unsupported", "reason": "文件过大，暂不支持内嵌预览" }));
+    }
+    Some(json!({ "type": kind, "url": url }))
 }
 
 fn entry_of(path: &Path, metadata: &std::fs::Metadata) -> FileEntry {
@@ -1100,6 +1126,14 @@ impl FileService {
                 error: None,
             };
         }
+        if let Some(preview) = document_preview(&entry.extension, entry.size, &url) {
+            return FilePreviewResult {
+                ok: true,
+                entry: Some(entry),
+                preview: Some(preview),
+                error: None,
+            };
+        }
         let text_candidate = entry.kind == "code"
             || matches!(
                 entry.extension.as_str(),
@@ -1207,6 +1241,11 @@ pub fn parse_app_file_path(uri: &str) -> Option<String> {
     Some(decoded.to_string())
 }
 
+/// 自定义协议的跨源响应头：渲染层 fetch 读取字节流时需要
+fn app_file_cors_headers() -> Vec<(String, String)> {
+    vec![("Access-Control-Allow-Origin".to_string(), "*".to_string())]
+}
+
 /// 处理 app-file 协议请求（含 Range）
 pub fn handle_app_file(
     app: &AppHandle,
@@ -1214,24 +1253,23 @@ pub fn handle_app_file(
     range: Option<&str>,
 ) -> (u16, Vec<(String, String)>, Vec<u8>) {
     let Some(path) = parse_app_file_path(uri) else {
-        return (400, Vec::new(), b"Bad Request".to_vec());
+        return (400, app_file_cors_headers(), b"Bad Request".to_vec());
     };
     let Some(state) = app.try_state::<AppState>() else {
-        return (500, Vec::new(), b"Internal Error".to_vec());
+        return (500, app_file_cors_headers(), b"Internal Error".to_vec());
     };
     if !state.files.is_path_allowed(&path) {
-        return (403, Vec::new(), b"Forbidden".to_vec());
+        return (403, app_file_cors_headers(), b"Forbidden".to_vec());
     }
     let metadata = match std::fs::metadata(&path) {
         Ok(metadata) if metadata.is_file() => metadata,
-        _ => return (404, Vec::new(), b"Not Found".to_vec()),
+        _ => return (404, app_file_cors_headers(), b"Not Found".to_vec()),
     };
     let size = metadata.len();
     let content_type = content_type_of(&path);
-    let mut headers = vec![
-        ("Content-Type".to_string(), content_type.to_string()),
-        ("Accept-Ranges".to_string(), "bytes".to_string()),
-    ];
+    let mut headers = app_file_cors_headers();
+    headers.push(("Content-Type".to_string(), content_type.to_string()));
+    headers.push(("Accept-Ranges".to_string(), "bytes".to_string()));
     if let Some(range) = range.and_then(|value| parse_range(value, size)) {
         let (start, end) = range;
         let length = end - start + 1;
@@ -1242,10 +1280,10 @@ pub fn handle_app_file(
         ));
         let mut file = match std::fs::File::open(&path) {
             Ok(file) => file,
-            Err(_) => return (500, Vec::new(), b"Internal Error".to_vec()),
+            Err(_) => return (500, app_file_cors_headers(), b"Internal Error".to_vec()),
         };
         if file.seek(SeekFrom::Start(start)).is_err() {
-            return (500, Vec::new(), b"Internal Error".to_vec());
+            return (500, app_file_cors_headers(), b"Internal Error".to_vec());
         }
         let mut buffer = vec![0u8; length as usize];
         let read = file.read(&mut buffer).unwrap_or(0);
@@ -1255,7 +1293,7 @@ pub fn handle_app_file(
     headers.push(("Content-Length".to_string(), size.to_string()));
     match std::fs::read(&path) {
         Ok(data) => (200, headers, data),
-        Err(_) => (500, Vec::new(), b"Internal Error".to_vec()),
+        Err(_) => (500, app_file_cors_headers(), b"Internal Error".to_vec()),
     }
 }
 
@@ -1425,6 +1463,59 @@ mod tests {
         assert!(url.contains("%2F"));
         let parsed = parse_app_file_path(&url).unwrap();
         assert_eq!(parsed, "/Users/demo/图片 1.png");
+    }
+
+    #[test]
+    fn document_preview_kind_mapping() {
+        assert_eq!(document_preview_kind("pdf"), Some("pdf"));
+        assert_eq!(document_preview_kind("docx"), Some("docx"));
+        assert_eq!(document_preview_kind("xlsx"), Some("sheet"));
+        assert_eq!(document_preview_kind("xls"), Some("sheet"));
+        assert_eq!(document_preview_kind("PDF"), Some("pdf"));
+        assert_eq!(document_preview_kind("Docx"), Some("docx"));
+        assert_eq!(document_preview_kind("XLSX"), Some("sheet"));
+        assert_eq!(document_preview_kind("doc"), None);
+        assert_eq!(document_preview_kind("ppt"), None);
+        assert_eq!(document_preview_kind("pptx"), None);
+        assert_eq!(document_preview_kind("rtf"), None);
+        assert_eq!(document_preview_kind("odt"), None);
+        assert_eq!(document_preview_kind(""), None);
+    }
+
+    #[test]
+    fn document_preview_json() {
+        let url = "http://app-file.localhost/demo";
+        let normal = document_preview("pdf", 1024, url).unwrap();
+        assert_eq!(normal["type"], "pdf");
+        assert_eq!(normal["url"], url);
+        assert_eq!(
+            document_preview("xlsx", 1024, url).unwrap()["type"],
+            "sheet"
+        );
+        assert!(document_preview("doc", 1024, url).is_none());
+
+        let too_large =
+            document_preview("docx", MAX_DOCUMENT_PREVIEW_BYTES as i64 + 1, url).unwrap();
+        assert_eq!(too_large["type"], "unsupported");
+        assert!(too_large["reason"].as_str().unwrap().contains("文件过大"));
+
+        let negative = document_preview("pdf", -1, url).unwrap();
+        assert_eq!(negative["type"], "pdf");
+    }
+
+    #[test]
+    fn document_content_types() {
+        assert_eq!(content_type_of("a.pdf"), "application/pdf");
+        assert_eq!(
+            content_type_of("a.docx"),
+            "application/vnd.openxmlformats-officedocument.wordprocessingml.document"
+        );
+        assert_eq!(
+            content_type_of("a.xlsx"),
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+        );
+        assert_eq!(content_type_of("a.xls"), "application/vnd.ms-excel");
+        assert_eq!(content_type_of("a.csv"), "text/csv; charset=utf-8");
     }
 
     #[test]

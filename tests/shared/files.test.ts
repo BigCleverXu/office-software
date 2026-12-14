@@ -4,6 +4,7 @@ import {
   FILE_KINDS,
   FILE_KIND_LABELS,
   IMAGE_EXTENSIONS,
+  MAX_DOCUMENT_PREVIEW_BYTES,
   MAX_RESULTS,
   MAX_TEXT_PREVIEW_BYTES,
   fileExtensionOf,
@@ -105,6 +106,7 @@ describe('常量', () => {
   it('预览与结果上限常量取值正确', () => {
     expect(MAX_RESULTS).toBe(200)
     expect(MAX_TEXT_PREVIEW_BYTES).toBe(204800)
+    expect(MAX_DOCUMENT_PREVIEW_BYTES).toBe(52428800)
     expect(IMAGE_EXTENSIONS).toContain('png')
     expect(IMAGE_EXTENSIONS).toContain('avif')
   })

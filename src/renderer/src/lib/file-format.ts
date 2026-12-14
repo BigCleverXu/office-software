@@ -69,6 +69,37 @@ export function splitHighlight(
   return segments.length > 0 ? segments : [{ text: name, match: false }]
 }
 
+/**
+ * 路径中间省略：保留盘符（或 POSIX 根）与末尾目录，中间折叠为 `…`。
+ * 头部在分隔符边界截断，尾部从分隔符之后开始，避免出现半个目录名。
+ */
+export function truncatePathMiddle(path: string, maxLength = 64): string {
+  if (!path || path.length <= maxLength) {
+    return path
+  }
+
+  const separator = path.includes('\\') ? '\\' : '/'
+  // 省略号占 1 个字符，剩余长度按头部 1/3、尾部 2/3 分配
+  const available = Math.max(2, maxLength - 1)
+  const headBudget = Math.max(1, Math.floor(available / 3))
+  const tailBudget = Math.max(1, available - headBudget)
+
+  // 头部：回退到最近的分隔符边界，保证不出现半个目录名且不以分隔符结尾
+  const headCut = path.slice(0, headBudget).lastIndexOf(separator)
+  const head = headCut > 0 ? path.slice(0, headCut) : ''
+
+  // 尾部：对齐到分隔符之后，保证从完整目录名开始
+  const tailSlice = path.slice(path.length - tailBudget)
+  const tailOffset = tailSlice.indexOf(separator)
+  if (tailOffset === -1) {
+    // 路径中无可用分隔符（超长单文件名）：退化为定长首尾切片
+    return path.slice(0, headBudget) + '…' + path.slice(-tailBudget)
+  }
+
+  const tail = tailSlice.slice(tailOffset + 1)
+  return `${head}${separator}…${separator}${tail}`
+}
+
 /** 数值千分位，非法值按 0 处理 */
 export function formatCount(value: number): string {
   if (!Number.isFinite(value)) {

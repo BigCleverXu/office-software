@@ -211,6 +211,9 @@ export const MAX_RESULTS = 200
 /** 文本预览读取的最大字节数（200 KB） */
 export const MAX_TEXT_PREVIEW_BYTES = 204800
 
+/** 文档内嵌预览体积上限（50 MB），超过后交由前端提示不支持 */
+export const MAX_DOCUMENT_PREVIEW_BYTES = 52428800
+
 /** 二进制嗅探读取的字节数（前 8 KB 出现空字节即判定为二进制） */
 export const BINARY_SNIFF_BYTES = 8192
 
@@ -302,8 +305,10 @@ export type FilePreview =
   | { type: 'image'; url: string }
   | { type: 'audio'; url: string }
   | { type: 'video'; url: string }
+  /** 文档预览：pdf / docx / sheet 由渲染层解析字节流 */
+  | { type: 'pdf' | 'docx' | 'sheet'; url: string }
   | { type: 'text'; content: string; truncated: boolean }
-  | { type: 'unsupported' }
+  | { type: 'unsupported'; reason?: string }
 
 /** 预览响应 */
 export interface FilePreviewResult {

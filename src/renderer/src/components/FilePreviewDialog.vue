@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, ref, watch } from 'vue'
+import { computed, defineAsyncComponent, ref, watch } from 'vue'
 import { useTimeoutFn } from '@vueuse/core'
 import {
   ExternalLink,
@@ -20,7 +20,22 @@ import {
   DialogHeader,
   DialogTitle
 } from '@/components/ui/dialog'
-import { formatBytes, formatModifiedAt } from '@/lib/file-format'
+import {
+  formatBytes,
+  formatModifiedAt,
+  truncatePathMiddle
+} from '@/lib/file-format'
+
+// 文档解析依赖较重，按需加载，避免首屏 bundle 变大
+const PdfPreview = defineAsyncComponent(
+  () => import('./preview/PdfPreview.vue')
+)
+const DocxPreview = defineAsyncComponent(
+  () => import('./preview/DocxPreview.vue')
+)
+const SheetPreview = defineAsyncComponent(
+  () => import('./preview/SheetPreview.vue')
+)
 
 const open = defineModel<boolean>('open', { default: false })
 
@@ -102,6 +117,11 @@ const isMediaPreview = computed<boolean>(() => {
   return type === 'image' || type === 'audio' || type === 'video'
 })
 
+/** 后端给出的不支持原因（如体积超限），优先展示 */
+const unsupportedReason = computed<string | undefined>(() =>
+  preview.value?.type === 'unsupported' ? preview.value.reason : undefined
+)
+
 /** 图片/音频/视频加载失败 */
 const handleMediaError = (): void => {
   mediaError.value = true
@@ -117,6 +137,9 @@ const kindLabel = computed<string>(() =>
 )
 
 const dirLabel = computed<string>(() => entry.value?.dir ?? '')
+
+/** 长路径中间省略，避免撑破弹窗；完整路径仍保留在 title 中 */
+const displayDir = computed<string>(() => truncatePathMiddle(dirLabel.value))
 
 const sizeLabel = computed<string>(() =>
   entry.value ? formatBytes(entry.value.size) : ''
@@ -225,16 +248,20 @@ const handleReveal = async (): Promise<void> => {
 <template>
   <Dialog v-model:open="open">
     <DialogContent class="sm:max-w-3xl">
-      <DialogHeader>
-        <DialogTitle class="flex items-center gap-2 pr-8">
+      <DialogHeader class="min-w-0">
+        <DialogTitle class="flex min-w-0 items-center gap-2 pr-8">
           <span class="truncate" :title="path">{{ fileName }}</span>
           <Badge variant="secondary" class="shrink-0">{{ kindLabel }}</Badge>
         </DialogTitle>
         <DialogDescription
-          class="text-muted-foreground text-caption flex flex-col gap-0.5"
+          class="text-muted-foreground text-caption flex min-w-0 flex-col gap-0.5"
         >
-          <span v-if="dirLabel" class="max-w-full truncate" :title="dirLabel">
-            {{ dirLabel }}
+          <span
+            v-if="dirLabel"
+            class="min-w-0 w-full truncate"
+            :title="dirLabel"
+          >
+            {{ displayDir }}
           </span>
           <span class="flex items-center gap-1.5">
             <span v-if="sizeLabel">{{ sizeLabel }}</span>
@@ -324,9 +351,21 @@ const handleReveal = async (): Promise<void> => {
             </video>
           </div>
 
+          <PdfPreview v-else-if="preview.type === 'pdf'" :url="preview.url" />
+          <DocxPreview
+            v-else-if="preview.type === 'docx'"
+            :url="preview.url"
+          />
+          <SheetPreview
+            v-else-if="preview.type === 'sheet'"
+            :url="preview.url"
+          />
+
           <div v-else class="empty-state py-12">
             <span class="empty-state-icon"><File class="size-6" /></span>
-            <p class="text-foreground text-heading">该类型暂不支持内嵌预览</p>
+            <p class="text-foreground text-heading">
+              {{ unsupportedReason ?? '该类型暂不支持内嵌预览' }}
+            </p>
             <p class="text-muted-foreground text-caption">
               请使用默认程序打开该文件
             </p>
