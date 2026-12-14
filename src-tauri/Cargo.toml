@@ -52,22 +52,6 @@ sysinfo = { version = "0.40", default-features = false, features = ["system", "d
 os_info = "3"
 hidapi = { version = "2", features = ["macos-shared-device"] }
 rdev = "0.5.3"
-axum = { version = "0.8", features = ["ws"] }
-mdns-sd = "0.22"
-if-addrs = "0.13"
-qrcode = "0.15"
-rand = "0.9"
-
-[dev-dependencies]
-tower = { version = "0.5", features = ["util"] }
-http-body-util = "0.1"
-
-[target.'cfg(any(target_os = "macos", target_os = "windows"))'.dependencies]
-xcap = "0.10"
-openh264 = "0.9"
-
-[target.'cfg(target_os = "macos")'.dependencies]
-core-graphics = "0.25"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"
@@ -89,13 +73,7 @@ opt-level = "z"
 panic = "abort"
 strip = true
 
-# 屏幕采集、缩放与 RGB→YUV 属于每帧热点，单独用体积换性能；
+# 图像编解码属于热点，单独用体积换性能；
 # 其余代码仍保持 opt-level = "z" 控制安装包体积。
 [profile.release.package.image]
-opt-level = 3
-
-[profile.release.package.openh264]
-opt-level = 3
-
-[profile.release.package.xcap]
 opt-level = 3

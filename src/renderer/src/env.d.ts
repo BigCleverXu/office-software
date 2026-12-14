@@ -16,7 +16,6 @@ import type { DeviceApi } from '@shared/devices'
 import type { TaskApi } from '@shared/tasks'
 import type { ConvertApi } from '@shared/convert'
 import type { ShortcutApi } from '@shared/shortcuts'
-import type { DeskMateApi } from '@shared/deskmate'
 import type { AppTheme } from '@shared/settings'
 
 declare global {
@@ -37,7 +36,6 @@ declare global {
     devices: DeviceApi
     tasks: TaskApi
     shortcuts: ShortcutApi
-    deskmate: DeskMateApi
   }
 
   interface AppBootstrap {

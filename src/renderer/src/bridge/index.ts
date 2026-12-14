@@ -91,15 +91,6 @@ import type {
   EngineInstallProgress
 } from '@shared/convert'
 import type { ShortcutApi, ShortcutStatus } from '@shared/shortcuts'
-import { DESKMATE_EVENTS } from '@shared/deskmate'
-import type {
-  DeskMateApi,
-  DeskMateMetrics,
-  DeskMateQuality,
-  DeskMateSource,
-  DeskMateSources,
-  DeskMateState
-} from '@shared/deskmate'
 
 /** 启动引导数据（由 Rust initialization_script 注入） */
 const bootstrap = window.__APP_BOOTSTRAP__ ?? {
@@ -385,31 +376,6 @@ const shortcuts: ShortcutApi = {
   recheckPermission: () => call<ShortcutStatus>('shortcuts_recheck_permission')
 }
 
-const deskmate: DeskMateApi = {
-  getState: () => call<DeskMateState>('deskmate_get_state'),
-  listSources: () => call<DeskMateSources>('deskmate_list_sources'),
-  previewSource: (source: DeskMateSource, maxWidth?: number) =>
-    call<string>('deskmate_preview_source', { source, maxWidth }),
-  prepare: () => call<DeskMateState>('deskmate_prepare'),
-  start: (source: DeskMateSource, quality?: DeskMateQuality) =>
-    call<DeskMateState>('deskmate_start', { source, quality }),
-  stop: () => call<DeskMateState>('deskmate_stop'),
-  closeServer: () => call<DeskMateState>('deskmate_close_server'),
-  setQuality: (quality: DeskMateQuality) =>
-    call<DeskMateState>('deskmate_set_quality', { quality }),
-  refreshPairing: () => call<DeskMateState>('deskmate_refresh_pairing'),
-  disconnectViewer: (id: string) =>
-    call<DeskMateState>('deskmate_disconnect_viewer', { id }),
-  removePairedDevice: (id: string) =>
-    call<DeskMateState>('deskmate_remove_paired_device', { id }),
-  openPermissionSettings: (kind: 'screen' | 'localNetwork') =>
-    call<void>('deskmate_open_permission_settings', { kind }),
-  onStateChanged: (callback) =>
-    subscribe<DeskMateState>(DESKMATE_EVENTS.stateChanged, callback),
-  onMetrics: (callback) =>
-    subscribe<DeskMateMetrics>(DESKMATE_EVENTS.metrics, callback)
-}
-
 /** 安装 window.api；重复调用保持幂等 */
 export function installBridge(): void {
   window.api = {
@@ -428,7 +394,6 @@ export function installBridge(): void {
     quickSites,
     devices,
     tasks,
-    shortcuts,
-    deskmate
+    shortcuts
   }
 }

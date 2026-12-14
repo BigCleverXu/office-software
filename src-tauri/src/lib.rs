@@ -8,7 +8,6 @@ use models::{AppSettings, APP_MODULE_IDS};
 use modules::alarms::AlarmStore;
 use modules::calendar::{CalendarEventStore, CountdownStore, HolidayService};
 use modules::convert::service::ConvertService;
-use modules::deskmate::service::DeskMateService;
 use modules::devices::DeviceService;
 use modules::files::FileService;
 use modules::gold::{self, GoldService};
@@ -266,18 +265,6 @@ pub fn run() {
             modules::update::update_open_downloaded,
             modules::update::update_show_in_folder,
             modules::update::update_open_release_page,
-            modules::deskmate::commands::deskmate_get_state,
-            modules::deskmate::commands::deskmate_list_sources,
-            modules::deskmate::commands::deskmate_preview_source,
-            modules::deskmate::commands::deskmate_prepare,
-            modules::deskmate::commands::deskmate_start,
-            modules::deskmate::commands::deskmate_stop,
-            modules::deskmate::commands::deskmate_close_server,
-            modules::deskmate::commands::deskmate_set_quality,
-            modules::deskmate::commands::deskmate_refresh_pairing,
-            modules::deskmate::commands::deskmate_disconnect_viewer,
-            modules::deskmate::commands::deskmate_remove_paired_device,
-            modules::deskmate::commands::deskmate_open_permission_settings
         ])
         .setup(|app| {
             let data_dir = app
@@ -310,7 +297,6 @@ pub fn run() {
             let sites = QuickSiteStore::new(database.clone());
             let site_groups = QuickSiteGroupStore::new(database.clone());
             let shortcuts = Arc::new(ShortcutService::new());
-            let deskmate = Arc::new(DeskMateService::new(app.handle().clone(), database.clone()));
             let settings_for_shortcuts = settings.clone();
             let state = AppState {
                 db: database.clone(),
@@ -337,12 +323,10 @@ pub fn run() {
                 tray: Arc::new(modules::tray::TrayService::new()),
                 update: update.clone(),
                 shortcuts: shortcuts.clone(),
-                deskmate: deskmate.clone(),
             };
             let alarm_store = state.alarms.clone();
             let file_service = state.files.clone();
             app.manage(state);
-            DeskMateService::start_scheduler(deskmate);
 
             // 启动注册需等待主线程执行插件的 run_on_main_thread，放到后台线程避免阻塞 setup。
             {
