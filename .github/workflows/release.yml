@@ -34,8 +34,9 @@ jobs:
             files: |
               src-tauri/target/release/bundle/nsis/*.exe
           - name: macos
-            # 固定镜像：macos-latest 迁移期队列较长，容易出现长时间排队未分配 runner
-            os: macos-14
+            # 保持 macos-latest：本账号下 macos-14 等固定镜像不在支持列表，
+            # 指定会被直接判定为 configuration not supported。
+            os: macos-latest
             bundles: dmg
             files: |
               src-tauri/target/release/bundle/dmg/*.dmg
