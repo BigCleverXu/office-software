@@ -10,6 +10,7 @@ pub struct PeripheralScan {
     pub hidden_device_count: i64,
 }
 
+#[cfg(any(target_os = "macos", test))]
 impl PeripheralScan {
     /// 合并多个数据源的结果，并按稳定标识去重；重复时保留信息更完整的一条。
     pub fn merge(scans: Vec<PeripheralScan>) -> PeripheralScan {
@@ -39,6 +40,7 @@ impl PeripheralScan {
     }
 }
 
+#[cfg(any(target_os = "macos", test))]
 fn dedupe_key(device: &PeripheralInfo) -> String {
     if let Some(serial) = device.serial.as_deref().filter(|serial| !serial.is_empty()) {
         return format!("serial:{serial}");
@@ -53,6 +55,7 @@ fn dedupe_key(device: &PeripheralInfo) -> String {
     )
 }
 
+#[cfg(any(target_os = "macos", test))]
 fn completeness(device: &PeripheralInfo) -> i32 {
     let mut score = 0;
     if device.vendor.is_some() {

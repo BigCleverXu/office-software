@@ -1,7 +1,5 @@
 //! 本地磁盘 / 本地卷枚举：用于全盘自动索引，不依赖用户选择目录。
 
-use std::path::Path;
-
 /// 返回本机所有可索引的本地磁盘 / 本地卷（已排序去重）。
 pub fn local_disks() -> Vec<String> {
     let mut disks = platform_disks();
@@ -35,6 +33,7 @@ fn platform_disks() -> Vec<String> {
 fn platform_disks() -> Vec<String> {
     use std::ffi::CString;
     use std::os::unix::ffi::OsStrExt;
+    use std::path::Path;
 
     fn is_local(path: &Path) -> bool {
         let Ok(value) = CString::new(path.as_os_str().as_bytes()) else {

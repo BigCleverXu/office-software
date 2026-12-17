@@ -15,12 +15,12 @@ mod imp {
     use std::ffi::OsString;
     use std::mem::size_of;
     use std::path::PathBuf;
-    use std::sync::atomic::{AtomicBool, Ordering};
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
     use std::time::Duration;
 
     use serde_json::{json, Value};
     use windows::core::HSTRING;
-    use windows::Win32::Foundation::{CloseHandle, LocalFree, BOOL, HLOCAL, HANDLE};
+    use windows::Win32::Foundation::{CloseHandle, LocalFree, BOOL, HANDLE, HLOCAL};
     use windows::Win32::Security::Authorization::{
         ConvertStringSecurityDescriptorToSecurityDescriptorW, SDDL_REVISION_1,
     };
@@ -34,7 +34,6 @@ mod imp {
         FSCTL_ENUM_USN_DATA, FSCTL_QUERY_USN_JOURNAL, FSCTL_READ_USN_JOURNAL, MFT_ENUM_DATA_V0,
         READ_USN_JOURNAL_DATA_V0, USN_JOURNAL_DATA_V0,
     };
-    use windows::Win32::System::IO::DeviceIoControl;
     use windows::Win32::System::Pipes::{
         ConnectNamedPipe, CreateNamedPipeW, DisconnectNamedPipe, NAMED_PIPE_MODE,
         PIPE_READMODE_BYTE, PIPE_TYPE_BYTE, PIPE_UNLIMITED_INSTANCES, PIPE_WAIT,
@@ -43,8 +42,9 @@ mod imp {
         CloseServiceHandle, ControlService, CreateServiceW, DeleteService, OpenSCManagerW,
         OpenServiceW, StartServiceW, SC_MANAGER_CONNECT, SC_MANAGER_CREATE_SERVICE,
         SERVICE_ALL_ACCESS, SERVICE_AUTO_START, SERVICE_CONTROL_STOP, SERVICE_ERROR_NORMAL,
-        SERVICE_STOP, SERVICE_STATUS, SERVICE_WIN32_OWN_PROCESS,
+        SERVICE_STATUS, SERVICE_STOP, SERVICE_WIN32_OWN_PROCESS,
     };
+    use windows::Win32::System::IO::DeviceIoControl;
     use windows_service::service::{ServiceControl, ServiceStatus, ServiceType};
     use windows_service::service_control_handler::{self, ServiceControlHandlerResult};
     use windows_service::{define_windows_service, service_dispatcher};
@@ -55,6 +55,26 @@ mod imp {
     const MAX_FRAME: usize = 8 * 1024 * 1024;
 
     static STOP: AtomicBool = AtomicBool::new(false);
+    /// 并发实例上限（含等待连接的监听实例）：每个实例独占一个线程，
+    /// 维持在少量实例即可让监听实例始终可用，同时避免线程无限增长。
+    const MAX_ACTIVE: usize = 4;
+    static ACTIVE: AtomicUsize = AtomicUsize::new(0);
+
+    /// 连接计数守卫：线程退出（含 panic）时归还名额。
+    struct ActiveGuard;
+
+    impl ActiveGuard {
+        fn new() -> Self {
+            ACTIVE.fetch_add(1, Ordering::SeqCst);
+            Self
+        }
+    }
+
+    impl Drop for ActiveGuard {
+        fn drop(&mut self) {
+            ACTIVE.fetch_sub(1, Ordering::SeqCst);
+        }
+    }
 
     define_windows_service!(ffi_service_main, service_main);
 
@@ -116,8 +136,12 @@ mod imp {
             bInheritHandle: BOOL(0),
         };
         while !STOP.load(Ordering::SeqCst) {
-            unsafe {
-                let pipe = CreateNamedPipeW(
+            if ACTIVE.load(Ordering::SeqCst) >= MAX_ACTIVE {
+                std::thread::sleep(Duration::from_millis(200));
+                continue;
+            }
+            let pipe = unsafe {
+                CreateNamedPipeW(
                     &HSTRING::from(PIPE_NAME),
                     PIPE_ACCESS_DUPLEX,
                     NAMED_PIPE_MODE(PIPE_TYPE_BYTE.0 | PIPE_READMODE_BYTE.0 | PIPE_WAIT.0),
@@ -126,21 +150,16 @@ mod imp {
                     64 * 1024,
                     0,
                     Some(&attributes),
-                );
-                if pipe.is_invalid() {
-                    std::thread::sleep(Duration::from_millis(200));
-                    continue;
-                }
-                let _ = ConnectNamedPipe(pipe, None);
-                if STOP.load(Ordering::SeqCst) {
-                    let _ = DisconnectNamedPipe(pipe);
-                    let _ = CloseHandle(pipe);
-                    break;
-                }
-                serve_connection(pipe);
-                let _ = DisconnectNamedPipe(pipe);
-                let _ = CloseHandle(pipe);
+                )
+            };
+            if pipe.is_invalid() {
+                std::thread::sleep(Duration::from_millis(200));
+                continue;
             }
+            // 连接后立即创建下一个实例，并在独立线程中服务该连接，
+            // 避免并发客户端遇到 ERROR_PIPE_BUSY（监听实例始终可用）。
+            let raw = pipe.0 as usize;
+            std::thread::spawn(move || serve_pipe(raw));
         }
         unsafe {
             if !descriptor.0.is_null() {
@@ -157,6 +176,19 @@ mod imp {
             process_id: None,
         });
         Ok(())
+    }
+
+    fn serve_pipe(raw: usize) {
+        let _guard = ActiveGuard::new();
+        let pipe = HANDLE(raw as *mut core::ffi::c_void);
+        unsafe {
+            let _ = ConnectNamedPipe(pipe, None);
+            if !STOP.load(Ordering::SeqCst) {
+                serve_connection(pipe);
+            }
+            let _ = DisconnectNamedPipe(pipe);
+            let _ = CloseHandle(pipe);
+        }
     }
 
     fn poke_pipe() {
@@ -193,7 +225,7 @@ mod imp {
                 let text = String::from_utf8_lossy(&line[..line.len() - 1]);
                 let response = match serde_json::from_str::<Value>(&text) {
                     Ok(request) => handle_request(&request),
-                    Err(_) => json!({"ok": false, "error": "bad request"}),
+                    Err(_) => json!({"ok": false, "error": "请求格式错误"}),
                 };
                 let mut payload = serde_json::to_vec(&response).unwrap_or_default();
                 payload.push(b'\n');
@@ -206,27 +238,43 @@ mod imp {
     }
 
     fn handle_request(request: &Value) -> Value {
-        match request.get("cmd").and_then(|value| value.as_str()).unwrap_or("") {
+        match request
+            .get("cmd")
+            .and_then(|value| value.as_str())
+            .unwrap_or("")
+        {
             "ping" => json!({"ok": true, "version": env!("CARGO_PKG_VERSION")}),
             "volumes" => match list_volumes() {
                 Ok(volumes) => json!({"ok": true, "volumes": volumes}),
                 Err(error) => json!({"ok": false, "error": error}),
             },
             "enum" => {
-                let drive = request.get("drive").and_then(|value| value.as_str()).unwrap_or("");
-                let start = request.get("start").and_then(|value| value.as_u64()).unwrap_or(0);
+                let drive = request
+                    .get("drive")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or("");
+                let start = request
+                    .get("start")
+                    .and_then(|value| value.as_u64())
+                    .unwrap_or(0);
                 match enumerate_volume(drive, start) {
                     Ok((records, next)) => json!({"ok": true, "records": records, "next": next}),
                     Err(error) => json!({"ok": false, "error": error}),
                 }
             }
             "usn" => {
-                let drive = request.get("drive").and_then(|value| value.as_str()).unwrap_or("");
+                let drive = request
+                    .get("drive")
+                    .and_then(|value| value.as_str())
+                    .unwrap_or("");
                 let journal = request
                     .get("journal")
                     .and_then(|value| value.as_u64())
                     .unwrap_or(0);
-                let start = request.get("start").and_then(|value| value.as_u64()).unwrap_or(0);
+                let start = request
+                    .get("start")
+                    .and_then(|value| value.as_u64())
+                    .unwrap_or(0);
                 match read_usn(drive, journal, start) {
                     Ok((journal_id, records, next)) => {
                         json!({"ok": true, "journal": journal_id, "records": records, "next": next})
@@ -234,7 +282,7 @@ mod imp {
                     Err(error) => json!({"ok": false, "error": error}),
                 }
             }
-            _ => json!({"ok": false, "error": "unknown command"}),
+            _ => json!({"ok": false, "error": "未知命令"}),
         }
     }
 
@@ -279,7 +327,7 @@ mod imp {
 
     fn open_volume(drive: &str) -> Result<HANDLE, String> {
         if drive.len() != 2 || !drive.ends_with(':') {
-            return Err("invalid drive".to_string());
+            return Err("无效盘符".to_string());
         }
         let path = HSTRING::from(format!("\\\\.\\{drive}"));
         unsafe {
@@ -292,7 +340,7 @@ mod imp {
                 FILE_ATTRIBUTE_NORMAL,
                 None,
             )
-            .map_err(|error| error.to_string())
+            .map_err(|_| format!("打开卷失败：{drive}"))
         }
     }
 
@@ -348,7 +396,7 @@ mod imp {
             unsafe {
                 let _ = CloseHandle(handle);
             }
-            return Err("query journal failed".to_string());
+            return Err("查询变更日志失败".to_string());
         }
         let journal_id = journal_data.UsnJournalID;
         let cursor = if start == 0 || journal == 0 || journal != journal_id {
@@ -403,10 +451,8 @@ mod imp {
                 let parent = u64::from_le_bytes(record[16..24].try_into().unwrap());
                 let reason = u32::from_le_bytes(record[40..44].try_into().unwrap());
                 let attributes = u32::from_le_bytes(record[52..56].try_into().unwrap());
-                let name_len =
-                    u16::from_le_bytes(record[56..58].try_into().unwrap()) as usize;
-                let name_off =
-                    u16::from_le_bytes(record[58..60].try_into().unwrap()) as usize;
+                let name_len = u16::from_le_bytes(record[56..58].try_into().unwrap()) as usize;
+                let name_off = u16::from_le_bytes(record[58..60].try_into().unwrap()) as usize;
                 if name_off + name_len <= record.len() {
                     let units: Vec<u16> = record[name_off..name_off + name_len]
                         .chunks_exact(2)
@@ -466,8 +512,12 @@ mod imp {
         unsafe {
             let scm = OpenSCManagerW(None, None, SC_MANAGER_CONNECT)
                 .map_err(|error| error.to_string())?;
-            let service = OpenServiceW(scm, &HSTRING::from(SERVICE_NAME), SERVICE_STOP | SERVICE_ALL_ACCESS)
-                .map_err(|error| error.to_string())?;
+            let service = OpenServiceW(
+                scm,
+                &HSTRING::from(SERVICE_NAME),
+                SERVICE_STOP | SERVICE_ALL_ACCESS,
+            )
+            .map_err(|error| error.to_string())?;
             let mut status = SERVICE_STATUS::default();
             let _ = ControlService(service, SERVICE_CONTROL_STOP, &mut status);
             let _ = DeleteService(service);

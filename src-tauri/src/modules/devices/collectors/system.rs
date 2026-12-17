@@ -6,7 +6,9 @@
 use std::sync::OnceLock;
 
 use parking_lot::Mutex;
-use sysinfo::{CpuRefreshKind, Disks, MemoryRefreshKind, System};
+#[cfg(target_os = "macos")]
+use sysinfo::CpuRefreshKind;
+use sysinfo::{Disks, MemoryRefreshKind, System};
 
 use super::Section;
 use crate::modules::devices::model::{DiskInfo, MemoryInfo, SystemInfo};
@@ -182,6 +184,7 @@ pub fn disks() -> Section<Vec<DiskInfo>> {
 }
 
 /// CPU 核心与频率，供硬件采集器复用同一 `System` 实例。
+#[cfg(target_os = "macos")]
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub struct CpuFacts {
     pub physical_cores: Option<usize>,
@@ -189,6 +192,7 @@ pub struct CpuFacts {
     pub base_frequency_mhz: Option<u64>,
 }
 
+#[cfg(target_os = "macos")]
 pub fn cpu_facts() -> CpuFacts {
     let (logical_cores, base_frequency_mhz) = with_system(|system| {
         system.refresh_cpu_specifics(CpuRefreshKind::everything());

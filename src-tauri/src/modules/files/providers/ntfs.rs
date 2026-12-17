@@ -7,8 +7,6 @@
 use std::collections::{HashMap, VecDeque};
 use std::path::{Component, Path};
 
-use serde_json::Value;
-
 use super::super::index::FilesIndex;
 use super::super::win_svc;
 
@@ -300,9 +298,4 @@ pub fn poll(index: &mut FilesIndex, state: &mut NtfsState) -> PollOutcome {
 /// 引擎状态：`false` 表示服务未安装或未运行。
 pub fn available() -> bool {
     win_svc::ping()
-}
-
-pub fn status() -> Value {
-    let available = available();
-    serde_json::json!({ "available": available, "engine": if available { "ntfs" } else { "walker" } })
 }

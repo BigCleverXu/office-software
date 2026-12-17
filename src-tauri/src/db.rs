@@ -500,19 +500,17 @@ pub fn resolve_database_path(app_data_dir: &Path) -> PathBuf {
 
 fn legacy_user_data_dirs() -> Vec<PathBuf> {
     let mut dirs = Vec::new();
+    #[cfg(target_os = "macos")]
     if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
-        #[cfg(target_os = "macos")]
-        {
-            dirs.push(
-                home.join("Library")
-                    .join("Application Support")
-                    .join("reminder-app"),
-            );
-        }
-        #[cfg(target_os = "linux")]
-        {
-            dirs.push(home.join(".config").join("reminder-app"));
-        }
+        dirs.push(
+            home.join("Library")
+                .join("Application Support")
+                .join("reminder-app"),
+        );
+    }
+    #[cfg(target_os = "linux")]
+    if let Some(home) = std::env::var_os("HOME").map(PathBuf::from) {
+        dirs.push(home.join(".config").join("reminder-app"));
     }
     #[cfg(target_os = "windows")]
     if let Some(appdata) = std::env::var_os("APPDATA").map(PathBuf::from) {

@@ -4,8 +4,10 @@
 //! 绝对路径，未安装 Homebrew libomp 的机器装得上但跑不起来；`sips` 是系统自带工具，
 //! 因此 macOS 上的 PDF ↔ 图片默认走本引擎。
 
+#[cfg(target_os = "macos")]
+use crate::modules::convert::engine::probe_program;
 use crate::modules::convert::engine::{
-    probe_program, CommandSpec, ConvertEngine, ProbeResult, ProgressKind, StepRequest,
+    CommandSpec, ConvertEngine, ProbeResult, ProgressKind, StepRequest,
 };
 use crate::modules::convert::planner::{self, Edge};
 
