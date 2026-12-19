@@ -57,6 +57,14 @@ pub struct StepRequest<'a> {
     pub program: Option<&'a Path>,
 }
 
+/// 托管二进制优先，其次 PATH 上的程序名。
+pub fn program_of(request: &StepRequest<'_>, fallback: &str) -> String {
+    request
+        .program
+        .map(|path| path.to_string_lossy().into_owned())
+        .unwrap_or_else(|| fallback.to_string())
+}
+
 /// 进程外引擎的命令描述。
 #[derive(Debug, Clone)]
 pub struct CommandSpec {

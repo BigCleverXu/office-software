@@ -9,6 +9,7 @@ import type {
   DeviceSnapshot,
   DeviceState
 } from '@shared/devices'
+import { createVisibilityPolling } from '@/lib/visibility-polling'
 
 export interface UseDevices {
   snapshot: Ref<DeviceSnapshot>
@@ -32,74 +33,12 @@ const lastError = ref<string | null>(null)
 
 let unsubscribe: (() => void) | null = null
 let mountedCount = 0
-/** 面板是否处于可见状态，由 useElementVisibility 驱动 */
-let visible = false
-let timer: number | null = null
 /** 是否已完成首次全量刷新，用于建立快照状态后只轮询电量 */
 let primed = false
 
 /** 主进程推送的快照统一走归一化，避免渲染层直接信任 IPC 数据 */
 const applyState = (state: DeviceState): void => {
   snapshot.value = normalizeDeviceSnapshot(state.snapshot, platform)
-}
-
-/** 轮询前置条件：面板可见、页面可见且窗口拥有焦点 */
-const canPoll = (): boolean =>
-  visible && document.visibilityState === 'visible' && document.hasFocus()
-
-const stopTimer = (): void => {
-  if (timer !== null) {
-    window.clearInterval(timer)
-    timer = null
-  }
-}
-
-/** 单个电量周期：只刷新外设，上一轮未结束时跳过，避免请求叠加 */
-const poll = async (): Promise<void> => {
-  if (!canPoll() || refreshing.value) {
-    return
-  }
-  await refresh('peripherals')
-}
-
-/** 开始轮询：首次可见先做一次全量刷新建立状态，之后每 5 秒刷新电量 */
-const startPolling = (): void => {
-  if (timer !== null) {
-    return
-  }
-  if (!primed) {
-    primed = true
-    void refresh('full')
-  }
-  timer = window.setInterval(() => {
-    void poll()
-  }, DEVICE_REFRESH_INTERVAL_MS)
-}
-
-/** 按当前可见性启停定时器；任一条件不满足时立即停止，避免隐藏时发请求 */
-const syncPolling = (): void => {
-  if (!canPoll()) {
-    stopTimer()
-    return
-  }
-  startPolling()
-}
-
-/** 页面可见性与窗口焦点变化都重新评估轮询条件 */
-const handleWake = (): void => {
-  syncPolling()
-}
-
-const attachListeners = (): void => {
-  document.addEventListener('visibilitychange', handleWake)
-  window.addEventListener('focus', handleWake)
-  window.addEventListener('blur', handleWake)
-}
-
-const detachListeners = (): void => {
-  document.removeEventListener('visibilitychange', handleWake)
-  window.removeEventListener('focus', handleWake)
-  window.removeEventListener('blur', handleWake)
 }
 
 /** 按指定范围拉取快照；失败保留旧数据，只记录最新一条错误 */
@@ -118,9 +57,26 @@ const refresh = async (
   }
 }
 
+/** 可见性轮询：首次可见先做一次全量刷新建立状态，之后每 5 秒刷新电量 */
+const polling = createVisibilityPolling({
+  intervalMs: DEVICE_REFRESH_INTERVAL_MS,
+  onStart: () => {
+    if (!primed) {
+      primed = true
+      void refresh('full')
+    }
+  },
+  onTick: (canPoll) => {
+    // 单个电量周期：上一轮未结束时跳过，避免请求叠加
+    if (!canPoll() || refreshing.value) {
+      return
+    }
+    void refresh('peripherals')
+  }
+})
+
 const setVisible = (next: boolean): void => {
-  visible = next
-  syncPolling()
+  polling.setVisible(next)
 }
 
 /**
@@ -133,7 +89,7 @@ export function useDevices(): UseDevices {
     mountedCount += 1
     if (!unsubscribe) {
       unsubscribe = window.api.devices.onStateChanged(applyState)
-      attachListeners()
+      polling.attach()
     }
     try {
       applyState(await window.api.devices.getState())
@@ -142,16 +98,16 @@ export function useDevices(): UseDevices {
     } finally {
       loaded.value = true
     }
-    syncPolling()
+    polling.sync()
   })
 
   onUnmounted(() => {
     mountedCount = Math.max(0, mountedCount - 1)
     if (mountedCount === 0) {
-      visible = false
       primed = false
-      stopTimer()
-      detachListeners()
+      polling.setVisible(false)
+      polling.stop()
+      polling.detach()
       unsubscribe?.()
       unsubscribe = null
     }

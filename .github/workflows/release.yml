@@ -24,9 +24,9 @@ jobs:
         include:
           - name: linux
             os: ubuntu-latest
-            bundles: appimage deb
+            # 只发 deb（6 MB 量级）：AppImage 会把 WebKitGTK 等系统依赖打进包内，体积约 86 MB
+            bundles: deb
             files: |
-              src-tauri/target/release/bundle/appimage/*.AppImage
               src-tauri/target/release/bundle/deb/*.deb
           - name: windows
             os: windows-latest
@@ -95,12 +95,14 @@ jobs:
           path: dist
           merge-multiple: true
 
+      - name: 记录安装包体积
+        run: du -h dist/* | sort -h
+
       - name: 创建或更新 Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
             dist/**/*.exe
             dist/**/*.dmg
-            dist/**/*.AppImage
             dist/**/*.deb
           fail_on_unmatched_files: false

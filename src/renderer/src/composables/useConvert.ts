@@ -7,11 +7,10 @@ import type {
   ConvertState,
   ConvertTargetCheck
 } from '@shared/convert'
+import { messageFromError } from '@/lib/errors'
 
 /** 加载失败时的统一提示 */
 const LOAD_ERROR = '加载转换状态失败，请重试'
-/** 操作失败时的兜底提示 */
-const ACTION_ERROR = '操作失败，请重试'
 
 // 模块级共享状态：多个组件调用时只加载与订阅一次
 const state = ref<ConvertState | null>(null)
@@ -21,17 +20,6 @@ const busy = ref(false)
 
 let started = false
 let loadingPromise: Promise<void> | null = null
-
-/** 取异常里的中文文案：优先用后端返回的字符串（经 bridge 转为 Error.message） */
-function messageFromError(cause: unknown): string {
-  if (typeof cause === 'string' && cause.trim() !== '') {
-    return cause
-  }
-  if (cause instanceof Error && cause.message.trim() !== '') {
-    return cause.message
-  }
-  return ACTION_ERROR
-}
 
 /** 就地更新单项进度：只克隆命中的 job / item，其余引用保持不变 */
 function applyProgress(progress: ConvertProgress): void {

@@ -62,6 +62,9 @@ jobs:
       - name: 前端产物体积校验
         run: pnpm run check:bundle
 
+      - name: 设计令牌对比度校验
+        run: pnpm run check:contrast
+
       - name: Rust 代码格式检查
         working-directory: src-tauri
         run: cargo fmt --check

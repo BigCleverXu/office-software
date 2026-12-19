@@ -23,6 +23,16 @@ fn row_to_note(row: &rusqlite::Row<'_>) -> rusqlite::Result<Note> {
     })
 }
 
+/// 便签颜色与分类归一化：非法颜色回退 default，分类统一走共享规则。
+fn normalize_fields(draft: &NoteDraft) -> (String, String) {
+    let color = if is_note_color(&draft.color) {
+        draft.color.clone()
+    } else {
+        "default".to_string()
+    };
+    (color, normalize_note_category(&draft.category))
+}
+
 #[derive(Clone)]
 pub struct NoteStore {
     pub db: Arc<Db>,
@@ -49,6 +59,7 @@ impl NoteStore {
         else {
             return Vec::new();
         };
+        // 先收集到 result 再返回，确保 MappedRows 临时值先于 statement 释放
         let result = match statement.query_map([], row_to_note) {
             Ok(iter) => iter.filter_map(|row| row.ok()).collect(),
             Err(_) => Vec::new(),
@@ -58,16 +69,13 @@ impl NoteStore {
 
     pub fn create(&self, draft: &NoteDraft) -> Note {
         let now = now_ms();
+        let (color, category) = normalize_fields(draft);
         let note = Note {
             id: uuid::Uuid::new_v4().to_string(),
             title: draft.title.clone(),
             content: draft.content.clone(),
-            color: if is_note_color(&draft.color) {
-                draft.color.clone()
-            } else {
-                "default".to_string()
-            },
-            category: normalize_note_category(&draft.category),
+            color,
+            category,
             pinned: draft.pinned,
             created_at: now,
             updated_at: now,
@@ -92,15 +100,12 @@ impl NoteStore {
 
     pub fn update(&self, id: &str, draft: &NoteDraft) -> Option<Note> {
         let current = self.get_by_id(id)?;
+        let (color, category) = normalize_fields(draft);
         let updated = Note {
             title: draft.title.clone(),
             content: draft.content.clone(),
-            color: if is_note_color(&draft.color) {
-                draft.color.clone()
-            } else {
-                "default".to_string()
-            },
-            category: normalize_note_category(&draft.category),
+            color,
+            category,
             pinned: draft.pinned,
             updated_at: now_ms(),
             ..current
@@ -245,4 +250,35 @@ pub fn notes_remove_category(app: AppHandle, state: State<'_, AppState>, name: S
     let affected = state.notes.remove_category(&name);
     broadcast(&app, &state.notes);
     affected
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// 构造一份便签草稿
+    fn draft(color: &str, category: &str) -> NoteDraft {
+        NoteDraft {
+            title: "标题".to_string(),
+            content: "内容".to_string(),
+            category: category.to_string(),
+            color: color.to_string(),
+            pinned: false,
+        }
+    }
+
+    #[test]
+    fn normalize_fields_keeps_valid_color_and_trims_category() {
+        let (color, category) = normalize_fields(&draft("yellow", "  工作  "));
+        assert_eq!(color, "yellow");
+        assert_eq!(category, "工作");
+    }
+
+    #[test]
+    fn normalize_fields_falls_back_and_truncates() {
+        let long = "一二三四五六七八九十甲乙丙";
+        let (color, category) = normalize_fields(&draft("rainbow", long));
+        assert_eq!(color, "default");
+        assert_eq!(category, "一二三四五六七八九十甲乙");
+    }
 }

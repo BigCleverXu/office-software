@@ -9,5 +9,6 @@ src-tauri/index-service/target
 *.tsbuildinfo
 .trae/
 .screenshots/
+docs/
 resources/whisper/
 resources/ffmpeg/

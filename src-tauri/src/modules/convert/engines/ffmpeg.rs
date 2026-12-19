@@ -1,7 +1,8 @@
 //! FFmpeg 引擎：音频、视频互转，视频提取音频与视频转 GIF。
 
 use crate::modules::convert::engine::{
-    probe_binary, probe_program, CommandSpec, ConvertEngine, ProbeResult, ProgressKind, StepRequest,
+    probe_binary, probe_program, program_of, CommandSpec, ConvertEngine, ProbeResult, ProgressKind,
+    StepRequest,
 };
 use crate::modules::convert::planner::{self, Edge};
 use std::path::Path;
@@ -38,20 +39,12 @@ impl ConvertEngine for FfmpegEngine {
 
     fn command(&self, request: &StepRequest<'_>) -> Option<Result<CommandSpec, String>> {
         Some(build_args(request).map(|(args, progress)| CommandSpec {
-            program: program_of(request),
+            program: program_of(request, PROGRAM),
             args,
             progress,
             produced_output: None,
         }))
     }
-}
-
-/// 托管二进制优先，其次 PATH 上的程序名。
-fn program_of(request: &StepRequest<'_>) -> String {
-    request
-        .program
-        .map(|path| path.to_string_lossy().into_owned())
-        .unwrap_or_else(|| PROGRAM.to_string())
 }
 
 /// 视频转 GIF 的滤镜链（12fps、宽 480、调色板优化、循环播放）。

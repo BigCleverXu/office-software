@@ -1,7 +1,8 @@
 //! ImageMagick 引擎：图片 ↔ PDF、heic / svg → 图片。
 
 use crate::modules::convert::engine::{
-    probe_binary, probe_program, CommandSpec, ConvertEngine, ProbeResult, ProgressKind, StepRequest,
+    probe_binary, probe_program, program_of, CommandSpec, ConvertEngine, ProbeResult, ProgressKind,
+    StepRequest,
 };
 use crate::modules::convert::planner::{self, Edge};
 use std::path::Path;
@@ -39,20 +40,12 @@ impl ConvertEngine for MagickEngine {
 
     fn command(&self, request: &StepRequest<'_>) -> Option<Result<CommandSpec, String>> {
         Some(build_args(request).map(|args| CommandSpec {
-            program: program_of(request),
+            program: program_of(request, PROGRAM),
             args,
             progress: ProgressKind::Phase,
             produced_output: None,
         }))
     }
-}
-
-/// 托管二进制优先，其次 PATH 上的程序名。
-fn program_of(request: &StepRequest<'_>) -> String {
-    request
-        .program
-        .map(|path| path.to_string_lossy().into_owned())
-        .unwrap_or_else(|| PROGRAM.to_string())
 }
 
 /// 构造 ImageMagick 参数（不含 program 本身）。

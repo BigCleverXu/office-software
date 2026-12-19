@@ -1080,9 +1080,6 @@ pub fn start_schedulers(app: AppHandle, service: Arc<MarketService>) {
                 .map(|symbol| symbol.to_string())
                 .collect();
             symbols.extend(watchlist.iter().map(|item| item.symbol.clone()));
-            if watchlist.is_empty() {
-                // 美股指数固定展示，无自选股也刷新
-            }
             match fetch_quotes(&symbols, true).await {
                 Ok(quotes) => {
                     us_service.update_side(true, quotes.clone(), now_ms(), true);

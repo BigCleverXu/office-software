@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, defineAsyncComponent, ref, watch } from 'vue'
-import { useTimeoutFn } from '@vueuse/core'
 import {
   ExternalLink,
   File,
@@ -25,6 +24,7 @@ import {
   formatModifiedAt,
   truncatePathMiddle
 } from '@/lib/file-format'
+import { useTransientMessage } from '@/composables/useTransientMessage'
 
 // 文档解析依赖较重，按需加载，避免首屏 bundle 变大
 const PdfPreview = defineAsyncComponent(
@@ -87,26 +87,14 @@ const writeCachedPreview = (
 
 const loading = ref(false)
 const error = ref('')
-const hint = ref('')
+const { message: hint, show: showHint, clear: clearHint } =
+  useTransientMessage()
 const entry = ref<FileEntry | null>(null)
 const preview = ref<FilePreview | null>(null)
 const mediaError = ref<boolean>(false)
 
 /** 递增请求号：关闭或换文件时丢弃过期响应 */
 let requestId = 0
-
-const { start: startHintTimer } = useTimeoutFn(
-  () => {
-    hint.value = ''
-  },
-  3000,
-  { immediate: false }
-)
-
-const showHint = (message: string): void => {
-  hint.value = message
-  startHintTimer()
-}
 
 /** 预览失败时展示的错误文案 */
 const errorText = computed<string>(() => error.value || '无法预览该文件')
@@ -153,7 +141,7 @@ const resetState = (): void => {
   requestId += 1
   loading.value = false
   error.value = ''
-  hint.value = ''
+  clearHint()
   mediaError.value = false
   entry.value = null
   preview.value = null
@@ -168,7 +156,7 @@ const load = async (): Promise<void> => {
   const current = ++requestId
   const seed = props.entry ?? null
   error.value = ''
-  hint.value = ''
+  clearHint()
   mediaError.value = false
   preview.value = null
   // 先保留传入的元数据，头部立即渲染；仅内容区显示加载态

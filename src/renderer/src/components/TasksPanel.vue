@@ -19,7 +19,9 @@ import { Button } from '@/components/ui/button'
 import { Card } from '@/components/ui/card'
 import TaskPerformanceOverview from '@/components/TaskPerformanceOverview.vue'
 import TaskProcessTable from '@/components/TaskProcessTable.vue'
+import { useDismissibleWarnings } from '@/composables/useDismissibleWarnings'
 import { useTasks } from '@/composables/useTasks'
+import { snapshotStatusText } from '@/lib/panel-status'
 
 type TasksTab = 'processes' | 'performance'
 
@@ -88,28 +90,15 @@ const dismissError = (): void => {
 }
 
 /** 顶部状态文案：暂停 / 刷新优先，其次按快照状态与更新时间组合 */
-const updatedText = computed(() => {
-  if (paused.value) {
-    return '已暂停 · 保留最后快照'
-  }
-  if (refreshing.value) {
-    return '刷新中…'
-  }
-  if (!loaded.value) {
-    return '加载中…'
-  }
-  const { status, updatedAtLabel } = snapshot.value
-  switch (status) {
-    case 'loading':
-      return '加载中…'
-    case 'partial':
-      return updatedAtLabel ? `部分可用 · 已更新 ${updatedAtLabel}` : '部分可用'
-    case 'failed':
-      return '读取失败'
-    default:
-      return updatedAtLabel ? `已更新 ${updatedAtLabel}` : '暂无数据'
-  }
-})
+const updatedText = computed(() =>
+  snapshotStatusText({
+    paused: paused.value,
+    refreshing: refreshing.value,
+    loaded: loaded.value,
+    status: snapshot.value.status,
+    updatedAtLabel: snapshot.value.updatedAtLabel
+  })
+)
 
 const statusTone = computed(() => {
   if (paused.value) {
@@ -121,28 +110,8 @@ const statusTone = computed(() => {
 })
 
 /** 告警条可关闭，但顶部状态行始终保留「部分可用」提示 */
-const warningsDismissed = ref(false)
-
-watch(
-  () => snapshot.value.warnings.join('\n'),
-  () => {
-    warningsDismissed.value = false
-  }
-)
-
-const showWarnings = computed(
-  () => snapshot.value.warnings.length > 0 && !warningsDismissed.value
-)
-
-const visibleWarnings = computed(() => snapshot.value.warnings.slice(0, 3))
-
-const extraWarningCount = computed(() =>
-  Math.max(0, snapshot.value.warnings.length - 3)
-)
-
-const dismissWarnings = (): void => {
-  warningsDismissed.value = true
-}
+const { showWarnings, visibleWarnings, extraWarningCount, dismissWarnings } =
+  useDismissibleWarnings(() => snapshot.value.warnings)
 
 const showSkeleton = computed(
   () =>

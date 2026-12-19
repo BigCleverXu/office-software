@@ -1,9 +1,8 @@
 import { ref } from 'vue'
 import type { Ref } from 'vue'
 import type { EngineCatalogEntry, EngineInstallProgress } from '@shared/convert'
+import { ACTION_ERROR, messageFromError } from '@/lib/errors'
 
-/** 操作失败时的兜底提示 */
-const ACTION_ERROR = '操作失败，请重试'
 /** 安装终态后逐次刷新目录的延迟（毫秒）：兼顾后端探测与首次启动较慢的引擎 */
 export const REFRESH_DELAYS = [0, 1000, 3000] as const
 
@@ -20,17 +19,6 @@ let loadingPromise: Promise<void> | null = null
 let reloadTimers: ReturnType<typeof setTimeout>[] = []
 /** 上一次目录加载是否失败，用于仅在失败后成功时清除错误 */
 let catalogFailed = false
-
-/** 取异常里的中文文案：优先用后端返回的字符串 */
-function messageFromError(cause: unknown): string {
-  if (typeof cause === 'string' && cause.trim() !== '') {
-    return cause
-  }
-  if (cause instanceof Error && cause.message.trim() !== '') {
-    return cause.message
-  }
-  return ACTION_ERROR
-}
 
 /** 是否有安装任务进行中：本地忙碌标记或后端目录标记 */
 function isInstallingSomewhere(): boolean {

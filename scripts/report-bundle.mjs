@@ -11,14 +11,21 @@ const htmlPath = join(distDir, 'index.html')
 
 const KB = 1024
 
-// 体积预算（字节，1 kB = 1024 B）。1.4 MB 按 1 MB = 1024 * 1024 取整为 1468006 B。
+// 体积预算（字节，1 kB = 1024 B）。
+// 总量基线 3.4 MB：文件预览（pdf.js worker、docx-preview、xlsx）均为懒加载，
+// 不进入首屏，但会落入 dist/assets，因此单独计账并纳入总量。
 const BUDGETS = {
   bootstrap: 300 * KB,
   firstScreenJs: 400 * KB,
   maxChunk: 400 * KB,
+  workerScript: 1200 * KB,
   firstScreenCss: 130 * KB,
-  assetsTotal: 1468006
+  assetsTotal: 3400 * KB
 }
+
+// Web Worker 由 Vite 以静态资源形式拷贝（如 pdf.worker.min-<hash>.js），
+// 不属于模块 chunk，不参与单 chunk 阈值。
+const isWorkerScript = (name) => /\.worker(\.[\w-]+)?\.js$/.test(name)
 
 // 首屏资源前缀：bootstrap 为启动时同步加载的引导代码，
 // AlarmPanel 为默认模块 alarms 的面板，二者都会随首屏一起加载。
@@ -105,8 +112,10 @@ const bootstrapJs = assets.filter(
   (asset) => asset.kind === 'js' && asset.name.startsWith('bootstrap-')
 )
 const jsAssets = assets.filter((asset) => asset.kind === 'js')
-// 兜底对象与 asset 保持同一结构，避免 jsAssets 为空时出现字段缺失的异构对象
-const maxChunk = jsAssets.reduce((max, asset) => (asset.raw > max.raw ? asset : max), {
+const workerAssets = jsAssets.filter((asset) => isWorkerScript(asset.name))
+const chunkAssets = jsAssets.filter((asset) => !isWorkerScript(asset.name))
+// 兜底对象与 asset 保持同一结构，避免 chunkAssets 为空时出现字段缺失的异构对象
+const maxChunk = chunkAssets.reduce((max, asset) => (asset.raw > max.raw ? asset : max), {
   name: '-',
   kind: 'js',
   raw: 0,
@@ -159,6 +168,9 @@ console.log(
 console.log(
   `dist/assets 总量 = ${toKb(sum(assets, 'raw'))} kB / gzip ${toKb(sum(assets, 'gzip'))} kB`
 )
+console.log(
+  `worker 脚本合计 = ${toKb(sum(workerAssets, 'raw'))} kB / gzip ${toKb(sum(workerAssets, 'gzip'))} kB`
+)
 console.log(`文件数 = ${assets.length}（JS ${jsAssets.length}，CSS ${assets.length - jsAssets.length}）`)
 
 const checks = [
@@ -176,6 +188,11 @@ const checks = [
     label: `单个 chunk 最大值（${maxChunk.name}）`,
     actual: maxChunk.raw,
     limit: BUDGETS.maxChunk
+  },
+  {
+    label: `worker 脚本合计（${workerAssets.length} 个文件）`,
+    actual: sum(workerAssets, 'raw'),
+    limit: BUDGETS.workerScript
   },
   {
     label: `首屏 CSS 合计（${firstScreenCss.length} 个文件）`,

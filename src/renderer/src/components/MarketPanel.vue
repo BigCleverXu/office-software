@@ -1,6 +1,5 @@
 <script setup lang="ts">
 import { computed, ref } from 'vue'
-import { useTimeoutFn } from '@vueuse/core'
 import { RefreshCw } from 'lucide-vue-next'
 import {
   codeFromSymbol,
@@ -27,6 +26,7 @@ import { Button } from '@/components/ui/button'
 import { Switch } from '@/components/ui/switch'
 import { confirm } from '@/composables/useConfirm'
 import { useMarket } from '@/composables/useMarket'
+import { useTransientMessage } from '@/composables/useTransientMessage'
 
 const {
   snapshot,
@@ -64,20 +64,7 @@ const alertItemAlerts = computed<PriceAlert[]>(() => {
 })
 
 /** 写操作失败提示，3 秒后自动清除 */
-const notice = ref('')
-
-const { start: startNoticeTimer } = useTimeoutFn(
-  () => {
-    notice.value = ''
-  },
-  3000,
-  { immediate: false }
-)
-
-const showNotice = (message: string): void => {
-  notice.value = message
-  startNoticeTimer()
-}
+const { message: notice, show: showNotice } = useTransientMessage()
 
 /** 当前市场展示的快照与自选股 */
 const activeSnapshot = computed(() =>

@@ -4,7 +4,7 @@ mod modules;
 mod state;
 
 use db::{resolve_database_path, Db};
-use models::{AppSettings, APP_MODULE_IDS};
+use models::AppSettings;
 use modules::alarms::AlarmStore;
 use modules::calendar::{CalendarEventStore, CountdownStore, HolidayService};
 use modules::convert::service::ConvertService;
@@ -110,7 +110,6 @@ fn build_tray(app: &tauri::AppHandle) -> tauri::Result<()> {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    let _ = APP_MODULE_IDS;
     tauri::Builder::default()
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())

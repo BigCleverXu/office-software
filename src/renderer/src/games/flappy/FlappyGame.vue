@@ -25,6 +25,8 @@ import {
   step,
   upperPipeRect
 } from '@/games/flappy/engine'
+import { clearPixel, drawCloud, fillPixel } from '@/games/canvas'
+import { isEditableTarget } from '@/games/dom'
 
 /** 单帧最大推进时间，避免切后台后瞬移 */
 const MAX_DELTA_MS = 50
@@ -140,56 +142,6 @@ function setupCanvas(): void {
   context.scale(ratio, ratio)
   context.imageSmoothingEnabled = false
   ctx = context
-}
-
-/** 像素块：坐标统一取整，保证边缘清晰 */
-function fillPixel(
-  context: CanvasRenderingContext2D,
-  color: string,
-  x: number,
-  y: number,
-  width: number,
-  height: number,
-  alpha = 1
-): void {
-  if (width <= 0 || height <= 0) return
-  context.globalAlpha = alpha
-  context.fillStyle = color
-  context.fillRect(
-    Math.round(x),
-    Math.round(y),
-    Math.round(width),
-    Math.round(height)
-  )
-}
-
-/** 挖出透明像素（如眼睛），跟随卡片背景 */
-function clearPixel(
-  context: CanvasRenderingContext2D,
-  x: number,
-  y: number,
-  width: number,
-  height: number
-): void {
-  context.clearRect(
-    Math.round(x),
-    Math.round(y),
-    Math.round(width),
-    Math.round(height)
-  )
-}
-
-/** 云朵：三块浅色像素拼成 */
-function drawCloud(
-  context: CanvasRenderingContext2D,
-  color: string,
-  x: number,
-  y: number,
-  alpha: number
-): void {
-  fillPixel(context, color, x, y + 2, 14, 3, alpha)
-  fillPixel(context, color, x + 3, y, 8, 3, alpha)
-  fillPixel(context, color, x + 9, y + 1, 7, 2, alpha)
 }
 
 /** 地面线 + 随滚动位移的纹理 */
@@ -388,17 +340,6 @@ function restart(): void {
 function onPointerDown(event: PointerEvent): void {
   if (event.pointerType === 'mouse' && event.button !== 0) return
   handleFlap()
-}
-
-function isEditableTarget(target: EventTarget | null): boolean {
-  if (!(target instanceof HTMLElement)) return false
-  const tag = target.tagName
-  return (
-    tag === 'INPUT' ||
-    tag === 'TEXTAREA' ||
-    tag === 'SELECT' ||
-    target.isContentEditable
-  )
 }
 
 const FLAP_KEYS = new Set([' ', 'Spacebar', 'ArrowUp', 'w', 'W'])

@@ -1,5 +1,7 @@
 // 恐龙快跑游戏引擎：纯逻辑实现，与 DOM / Canvas 完全解耦
 
+import { intersects, randomInt, type Rect } from '../geometry'
+
 /** 逻辑分辨率 */
 export const WORLD_WIDTH = 320
 export const WORLD_HEIGHT = 120
@@ -28,12 +30,7 @@ export const SCORE_PER_PIXEL = 0.1
 export type GamePhase = 'idle' | 'running' | 'paused' | 'over'
 export type ObstacleKind = 'cactus' | 'bird'
 
-export interface Rect {
-  x: number
-  y: number
-  width: number
-  height: number
-}
+export type { Rect } from '../geometry'
 
 export interface Obstacle extends Rect {
   id: number
@@ -89,11 +86,6 @@ const BIRD_MAX_ALTITUDE = 46
 /** 翼龙出现的概率 */
 const BIRD_CHANCE = 0.3
 
-/** 生成整数随机值，闭区间 [min, max] */
-function randomInt(min: number, max: number): number {
-  return min + Math.floor(Math.random() * (max - min + 1))
-}
-
 /** 当前速度档位对应的生成间隔（随档位收紧） */
 function spawnIntervalMs(level: number): number {
   return Math.max(380, 1500 - level * 120) + Math.random() * 260
@@ -121,16 +113,6 @@ function createObstacle(id: number): Obstacle {
     width,
     height
   }
-}
-
-/** 两个矩形是否相交（AABB） */
-function intersects(a: Rect, b: Rect): boolean {
-  return (
-    a.x < b.x + b.width &&
-    b.x < a.x + a.width &&
-    a.y < b.y + b.height &&
-    b.y < a.y + a.height
-  )
 }
 
 /** 初始状态：待机、站在地面、无障碍 */

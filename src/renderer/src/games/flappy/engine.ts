@@ -1,5 +1,7 @@
 // 管道鸟游戏引擎：纯逻辑实现，与 DOM / Canvas 完全解耦
 
+import { intersects, randomInt, type Rect } from '../geometry'
+
 /** 逻辑分辨率 */
 export const WORLD_WIDTH = 320
 export const WORLD_HEIGHT = 180
@@ -56,12 +58,7 @@ export const HITBOX_INSET = 2
 
 export type GamePhase = 'idle' | 'running' | 'paused' | 'over'
 
-export interface Rect {
-  x: number
-  y: number
-  width: number
-  height: number
-}
+export type { Rect } from '../geometry'
 
 /** 一组上下管道共用同一缺口 */
 export interface Pipe extends Rect {
@@ -92,21 +89,6 @@ export interface FlappyState {
   nextPipeId: number
   /** 是否已发生碰撞（phase 为 over 时为 true） */
   crashed: boolean
-}
-
-/** 生成整数随机值，闭区间 [min, max] */
-function randomInt(min: number, max: number): number {
-  return min + Math.floor(Math.random() * (max - min + 1))
-}
-
-/** 两个矩形是否相交（AABB） */
-function intersects(a: Rect, b: Rect): boolean {
-  return (
-    a.x < b.x + b.width &&
-    b.x < a.x + a.width &&
-    a.y < b.y + b.height &&
-    b.y < a.y + a.height
-  )
 }
 
 /** 当前得分对应的管道速度，受上下限约束 */

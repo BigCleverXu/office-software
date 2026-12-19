@@ -52,13 +52,6 @@ const INITIAL_SNAPSHOT: MarketSnapshot = {
   closedReason: null
 }
 
-/** 美股快照的初始值，结构与 A 股快照一致 */
-const INITIAL_US_SNAPSHOT: MarketSnapshot = {
-  ...INITIAL_SNAPSHOT,
-  indices: [],
-  quotes: []
-}
-
 const INITIAL_SETTINGS: MarketSettings = {
   paused: false,
   lastPage: 'alarms',
@@ -71,7 +64,11 @@ const INITIAL_SETTINGS: MarketSettings = {
  */
 export function useMarket(): UseMarket {
   const snapshot = ref<MarketSnapshot>({ ...INITIAL_SNAPSHOT })
-  const usSnapshot = ref<MarketSnapshot>({ ...INITIAL_US_SNAPSHOT })
+  const usSnapshot = ref<MarketSnapshot>({
+    ...INITIAL_SNAPSHOT,
+    indices: [],
+    quotes: []
+  })
   const watchlist = ref<WatchItem[]>([])
   const alerts = ref<PriceAlert[]>([])
   const settings = ref<MarketSettings>({ ...INITIAL_SETTINGS })

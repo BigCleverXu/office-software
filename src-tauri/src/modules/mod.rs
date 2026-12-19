@@ -1,6 +1,7 @@
 pub mod alarms;
 pub mod backup;
 pub mod calendar;
+mod collect;
 pub mod convert;
 pub mod devices;
 pub mod files;

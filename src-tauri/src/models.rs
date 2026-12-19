@@ -1,4 +1,4 @@
-use chrono::{Datelike, Local, NaiveDate, TimeZone, Timelike, Weekday};
+use chrono::{Datelike, Local, NaiveDate, TimeZone, Weekday};
 use serde::{Deserialize, Serialize};
 
 pub const APP_MODULE_IDS: [&str; 14] = [
@@ -72,15 +72,6 @@ pub fn weekday_index(date: NaiveDate) -> i64 {
         Weekday::Fri => 5,
         Weekday::Sat => 6,
     }
-}
-
-#[allow(dead_code)]
-pub fn format_hm(ms: i64) -> String {
-    Local
-        .timestamp_millis_opt(ms)
-        .single()
-        .map(|date| format!("{:02}:{:02}", date.hour(), date.minute()))
-        .unwrap_or_default()
 }
 
 // ---------------- 设置 ----------------

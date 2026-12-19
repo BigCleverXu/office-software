@@ -10,12 +10,13 @@ pub mod model;
 pub use model::*;
 
 use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 
 use battery_cache::BatteryCache;
 use collectors::peripherals::PeripheralScan;
 use collectors::Section;
 
+use super::collect::{is_supported_platform, normalize_warnings, RefreshGuard};
 use crate::models::{local_clock_seconds, now_ms};
 use crate::state::AppState;
 use parking_lot::Mutex;
@@ -46,10 +47,6 @@ impl DeviceRefreshScope {
             _ => Self::Full,
         }
     }
-}
-
-fn is_supported_platform(platform: &str) -> bool {
-    matches!(platform, "darwin" | "win32")
 }
 
 fn loading_snapshot(platform: &str) -> DeviceSnapshot {
@@ -145,16 +142,6 @@ fn recompute_status(reports: &[SectionReport]) -> &'static str {
     "partial"
 }
 
-/// 去除空串、首尾空白与重复告警，保留首次出现顺序。
-fn normalize_warnings(warnings: Vec<String>) -> Vec<String> {
-    let mut seen = std::collections::HashSet::new();
-    warnings
-        .into_iter()
-        .map(|warning| warning.trim().to_string())
-        .filter(|warning| !warning.is_empty() && seen.insert(warning.clone()))
-        .collect()
-}
-
 /// 采集入口抽象：生产实现调用真实系统采集，测试注入固定结果与时钟。
 trait CollectorSet {
     fn platform(&self) -> String;
@@ -206,17 +193,6 @@ struct StaticCache {
     captured_at: i64,
 }
 
-/// 刷新并发保护：离开作用域（含 panic）时释放。
-struct RefreshGuard<'a> {
-    refreshing: &'a AtomicBool,
-}
-
-impl Drop for RefreshGuard<'_> {
-    fn drop(&mut self) {
-        self.refreshing.store(false, Ordering::Release);
-    }
-}
-
 pub struct DeviceService {
     snapshot: Mutex<DeviceSnapshot>,
     sections: Mutex<BTreeMap<SectionKey, SectionReport>>,
@@ -259,12 +235,7 @@ impl DeviceService {
 
     /// 尝试取得刷新权；已有刷新进行中时返回 `None`。
     fn try_begin_refresh(&self) -> Option<RefreshGuard<'_>> {
-        self.refreshing
-            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-            .is_ok()
-            .then(|| RefreshGuard {
-                refreshing: &self.refreshing,
-            })
+        RefreshGuard::acquire(&self.refreshing)
     }
 
     fn refresh_with<C: CollectorSet>(

@@ -1,6 +1,6 @@
 <script setup lang="ts">
 import { computed, onMounted, ref } from 'vue'
-import { useEventListener, useTimeoutFn } from '@vueuse/core'
+import { useEventListener } from '@vueuse/core'
 import {
   FolderSearch,
   HardDrive,
@@ -17,6 +17,7 @@ import FilePreviewDialog from '@/components/FilePreviewDialog.vue'
 import FileResultList from '@/components/FileResultList.vue'
 import FileRootsDialog from '@/components/FileRootsDialog.vue'
 import { useFileSearch } from '@/composables/useFileSearch'
+import { useTransientMessage } from '@/composables/useTransientMessage'
 import { formatCount, formatModifiedAt } from '@/lib/file-format'
 
 const {
@@ -43,20 +44,7 @@ const previewOpen = ref(false)
 const previewPath = ref('')
 const previewEntry = ref<FileEntry | null>(null)
 const rootsOpen = ref(false)
-const hint = ref('')
-
-const { start: startHintTimer } = useTimeoutFn(
-  () => {
-    hint.value = ''
-  },
-  3000,
-  { immediate: false }
-)
-
-const showHint = (message: string): void => {
-  hint.value = message
-  startHintTimer()
-}
+const { message: hint, show: showHint } = useTransientMessage()
 
 interface KindTab {
   value: FileKindFilter

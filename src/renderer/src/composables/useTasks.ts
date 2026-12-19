@@ -6,6 +6,7 @@ import type {
   TaskSnapshot,
   TaskState
 } from '@shared/tasks'
+import { createVisibilityPolling } from '@/lib/visibility-polling'
 
 export interface UseTasks {
   snapshot: Ref<TaskSnapshot>
@@ -33,11 +34,8 @@ const paused = ref(false)
 
 let unsubscribe: (() => void) | null = null
 let mountedCount = 0
-/** 面板是否处于可见状态，由 useElementVisibility 驱动 */
-let visible = false
 /** 当前页签对应的轮询范围，切换页签时更新 */
 let pollScope: TaskRefreshScope = 'all'
-let timer: number | null = null
 
 /** 主进程推送 / 操作返回的快照统一走归一化，避免渲染层直接信任 IPC 数据 */
 const applySnapshot = (next: TaskSnapshot): void => {
@@ -61,65 +59,6 @@ const applyState = (state: TaskState): void => {
   applySnapshot(state.snapshot)
 }
 
-/** 轮询前置条件：未暂停、面板可见、页面可见且窗口拥有焦点 */
-const canPoll = (): boolean =>
-  !paused.value &&
-  visible &&
-  document.visibilityState === 'visible' &&
-  document.hasFocus()
-
-const stopTimer = (): void => {
-  if (timer !== null) {
-    window.clearInterval(timer)
-    timer = null
-  }
-}
-
-/** 单个轮询周期：上一轮仍未结束时跳过，避免请求叠加 */
-const poll = async (): Promise<void> => {
-  if (!canPoll() || refreshing.value) {
-    return
-  }
-  await refresh(pollScope)
-}
-
-/** 开始轮询：进入可见状态时先做一次全量刷新，之后按当前页签范围定时刷新 */
-const startPolling = (): void => {
-  if (timer !== null) {
-    return
-  }
-  void refresh('all')
-  timer = window.setInterval(() => {
-    void poll()
-  }, TASK_REFRESH_INTERVAL_MS)
-}
-
-/** 按当前可见性与暂停状态启停定时器；条件不满足时立即停止 */
-const syncPolling = (): void => {
-  if (!canPoll()) {
-    stopTimer()
-    return
-  }
-  startPolling()
-}
-
-/** 页面可见性与窗口焦点变化都重新评估轮询条件 */
-const handleWake = (): void => {
-  syncPolling()
-}
-
-const attachListeners = (): void => {
-  document.addEventListener('visibilitychange', handleWake)
-  window.addEventListener('focus', handleWake)
-  window.addEventListener('blur', handleWake)
-}
-
-const detachListeners = (): void => {
-  document.removeEventListener('visibilitychange', handleWake)
-  window.removeEventListener('focus', handleWake)
-  window.removeEventListener('blur', handleWake)
-}
-
 /** 按指定范围拉取快照；失败保留旧数据，只记录最新一条错误 */
 const refresh = async (scope: TaskRefreshScope = 'all'): Promise<void> => {
   refreshing.value = true
@@ -133,9 +72,24 @@ const refresh = async (scope: TaskRefreshScope = 'all'): Promise<void> => {
   }
 }
 
+/** 可见性轮询：进入可见状态时先做一次全量刷新，之后按当前页签范围定时刷新 */
+const polling = createVisibilityPolling({
+  intervalMs: TASK_REFRESH_INTERVAL_MS,
+  canPoll: () => !paused.value,
+  onStart: () => {
+    void refresh('all')
+  },
+  onTick: (canPoll) => {
+    // 单个轮询周期：上一轮仍未结束时跳过，避免请求叠加
+    if (!canPoll() || refreshing.value) {
+      return
+    }
+    void refresh(pollScope)
+  }
+})
+
 const setVisible = (next: boolean): void => {
-  visible = next
-  syncPolling()
+  polling.setVisible(next)
 }
 
 const setScope = (scope: TaskRefreshScope): void => {
@@ -144,12 +98,12 @@ const setScope = (scope: TaskRefreshScope): void => {
 
 const pause = (): void => {
   paused.value = true
-  stopTimer()
+  polling.stop()
 }
 
 const resume = (): void => {
   paused.value = false
-  syncPolling()
+  polling.sync()
 }
 
 /**
@@ -162,7 +116,7 @@ export function useTasks(): UseTasks {
     mountedCount += 1
     if (!unsubscribe) {
       unsubscribe = window.api.tasks.onStateChanged(applyState)
-      attachListeners()
+      polling.attach()
     }
     try {
       const state = await window.api.tasks.getState()
@@ -172,15 +126,15 @@ export function useTasks(): UseTasks {
     } finally {
       loaded.value = true
     }
-    syncPolling()
+    polling.sync()
   })
 
   onUnmounted(() => {
     mountedCount = Math.max(0, mountedCount - 1)
     if (mountedCount === 0) {
-      visible = false
-      stopTimer()
-      detachListeners()
+      polling.setVisible(false)
+      polling.stop()
+      polling.detach()
       unsubscribe?.()
       unsubscribe = null
     }

@@ -1,6 +1,14 @@
 // 任务模块共享契约：类型 + 常量 + 纯函数
 // 主进程 / preload / 渲染层共用，仅依赖 ./market 的 formatClockTime
 
+import {
+  asBoolean,
+  asNonNegativeInteger,
+  asNonNegativeNumber,
+  asNullableString,
+  asPercent,
+  asString
+} from './coerce'
 import { formatClockTime } from './market'
 
 /** 任务快照状态 */
@@ -254,43 +262,6 @@ export function processStatusLabel(status: string): string {
     return '未知'
   }
   return PROCESS_STATUS_LABELS[text.toLowerCase()] ?? text
-}
-
-/** 字符串字段归一化：非字符串回退为 fallback */
-function asString(value: unknown, fallback = ''): string {
-  return typeof value === 'string' ? value : fallback
-}
-
-/** 可空字符串字段归一化：非字符串回退为 null */
-function asNullableString(value: unknown): string | null {
-  return typeof value === 'string' ? value : null
-}
-
-/** 布尔字段归一化：非布尔回退为 false */
-function asBoolean(value: unknown): boolean {
-  return typeof value === 'boolean' ? value : false
-}
-
-/** 非负有限数：否则返回 null */
-function asNonNegativeNumber(value: unknown): number | null {
-  return typeof value === 'number' && Number.isFinite(value) && value >= 0
-    ? value
-    : null
-}
-
-/** 非负整数：非有限数或负数返回 null，否则向下取整 */
-function asNonNegativeInteger(value: unknown): number | null {
-  const number = asNonNegativeNumber(value)
-  return number === null ? null : Math.floor(number)
-}
-
-/** 百分比归一化：非有限数回退 0，其余限制在 0–100 */
-function asPercent(value: unknown): number {
-  const number = asNonNegativeNumber(value)
-  if (number === null) {
-    return 0
-  }
-  return Math.min(100, number)
 }
 
 /** 可空百分比：非有限数返回 null，其余限制在 0–100 */

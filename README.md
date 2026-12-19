@@ -1,6 +1,6 @@
 # reminder-app（Rust + Tauri 2）
 
-> 当前版本：3.1.3
+> 当前版本：3.1.4
 
 桌面端效率工具：把「定时提醒、日历、喝水、行情、积存金、天气、热点新闻、便签、文件搜索、格式转换、设备调节、网站快捷打开、单机小游戏」收进一个常驻托盘的小窗口。
 
@@ -100,8 +100,10 @@ pnpm dev
 ```bash
 pnpm typecheck
 pnpm test
-cd src-tauri && cargo test
+pnpm check:contrast
+cd src-tauri && cargo fmt --check
 cd src-tauri && cargo clippy
+cd src-tauri && cargo test
 ```
 
 ## 打包
@@ -148,6 +150,15 @@ pnpm check:bundle # 输出各 chunk 原始 / gzip 体积与首屏合计，并按
 - 扫描进度分为「统计文件总数」与「建立索引」两个阶段，进度条按「已处理 / 总数」实时增长；文件搜索在阻塞线程池执行，结果列表使用固定行高虚拟滚动，索引期间输入与滚动保持流畅。
 
 ## 更新记录
+
+### 3.1.4
+
+- 全项目代码审查与去重：抽取共享归一化、错误文案、面板状态、可见性轮询、瞬时提示与游戏画布助手等公共模块，任务、设备、行情、便签、转换引擎与两个小游戏复用同一实现，已跟踪文件净减少约 520 行重复代码。
+- 修复可见性轮询控制器的自引用隐患：`onTick` 改为由控制器注入 `canPoll` 谓词，轮询条件与行为保持不变。
+- 清理 37 个引用已删除 Electron 主进程代码或不存在脚本的失效测试，收紧 Vitest 排除项；新增 5 个前端测试文件与 2 个 Rust 测试模块，前端 45 文件 / 773 用例、Rust 419 用例全部通过。
+- CI 新增设计令牌对比度校验（54 项）；修复体积预算把 `pdf.worker` 计入单 chunk 导致 CI 连续失败的问题，worker 脚本改为独立计账与独立预算。
+- Linux 发布仅保留 deb（不再打包约 86 MB 的 AppImage），发布流程输出安装包体积；移除 tokio 未使用的 `net` 特性并关闭 `sevenz-rust` 默认特性，进一步精简安装包。
+- 精简应用图标资源；版本号同步至 `package.json`、`tauri.conf.json`、`Cargo.toml` 与 `Cargo.lock`。
 
 ### 3.1.3
 

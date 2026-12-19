@@ -7,7 +7,7 @@
 #[cfg(target_os = "macos")]
 use crate::modules::convert::engine::probe_program;
 use crate::modules::convert::engine::{
-    CommandSpec, ConvertEngine, ProbeResult, ProgressKind, StepRequest,
+    program_of, CommandSpec, ConvertEngine, ProbeResult, ProgressKind, StepRequest,
 };
 use crate::modules::convert::planner::{self, Edge};
 
@@ -49,20 +49,12 @@ impl ConvertEngine for SipsEngine {
 
     fn command(&self, request: &StepRequest<'_>) -> Option<Result<CommandSpec, String>> {
         Some(build_args(request).map(|args| CommandSpec {
-            program: program_of(request),
+            program: program_of(request, PROGRAM),
             args,
             progress: ProgressKind::Instant,
             produced_output: None,
         }))
     }
-}
-
-/// 托管二进制优先（本引擎无托管包），其次 PATH 上的系统程序名。
-fn program_of(request: &StepRequest<'_>) -> String {
-    request
-        .program
-        .map(|path| path.to_string_lossy().into_owned())
-        .unwrap_or_else(|| PROGRAM.to_string())
 }
 
 /// 构造 `sips` 参数（不含 program 本身）。

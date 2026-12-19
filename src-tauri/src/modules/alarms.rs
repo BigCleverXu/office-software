@@ -27,6 +27,15 @@ fn row_to_alarm(row: &rusqlite::Row<'_>) -> rusqlite::Result<Alarm> {
     })
 }
 
+/// 间隔提醒的下次触发时间；其他重复类型为 None。
+fn next_fire_at(draft: &AlarmDraft, now: i64) -> Option<i64> {
+    if draft.repeat == "interval" {
+        Some(now + interval_ms(draft.interval_value, &draft.interval_unit))
+    } else {
+        None
+    }
+}
+
 impl AlarmStore {
     pub fn new(db: std::sync::Arc<Db>) -> Self {
         Self { db }
@@ -64,11 +73,7 @@ impl AlarmStore {
             weekdays: draft.weekdays.clone(),
             interval_value: draft.interval_value,
             interval_unit: draft.interval_unit.clone(),
-            next_fire_at: if draft.repeat == "interval" {
-                Some(now + interval_ms(draft.interval_value, &draft.interval_unit))
-            } else {
-                None
-            },
+            next_fire_at: next_fire_at(draft, now),
             enabled: draft.enabled,
             created_at: now,
             last_fired_at: None,
@@ -105,11 +110,7 @@ impl AlarmStore {
             weekdays: draft.weekdays.clone(),
             interval_value: draft.interval_value,
             interval_unit: draft.interval_unit.clone(),
-            next_fire_at: if draft.repeat == "interval" {
-                Some(now_ms() + interval_ms(draft.interval_value, &draft.interval_unit))
-            } else {
-                None
-            },
+            next_fire_at: next_fire_at(draft, now_ms()),
             enabled: draft.enabled,
             ..current
         };

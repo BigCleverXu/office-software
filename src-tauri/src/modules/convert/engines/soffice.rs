@@ -4,7 +4,7 @@
 //! 因此命令里声明 `produced_output`，由服务层移动到最终输出路径。
 
 use crate::modules::convert::engine::{
-    probe_binary_with_timeout, probe_program, CommandSpec, ConvertEngine, ProbeResult,
+    probe_binary_with_timeout, probe_program, program_of, CommandSpec, ConvertEngine, ProbeResult,
     ProgressKind, StepRequest, SLOW_PROBE_TIMEOUT_MS,
 };
 use crate::modules::convert::planner::{self, Edge};
@@ -52,14 +52,6 @@ impl ConvertEngine for SofficeEngine {
     }
 }
 
-/// 托管二进制优先，其次 PATH 上的程序名。
-fn program_of(request: &StepRequest<'_>) -> String {
-    request
-        .program
-        .map(|path| path.to_string_lossy().into_owned())
-        .unwrap_or_else(|| PROGRAM.to_string())
-}
-
 /// 目标格式对应的 `--convert-to` 过滤器。
 fn convert_filter(target: &str) -> Option<&'static str> {
     match target {
@@ -99,7 +91,7 @@ pub fn build_spec(request: &StepRequest<'_>) -> Result<CommandSpec, String> {
         request.input.to_string_lossy().into_owned(),
     ];
     Ok(CommandSpec {
-        program: program_of(request),
+        program: program_of(request, PROGRAM),
         args,
         progress: ProgressKind::Phase,
         produced_output: Some(PathBuf::from(&out_dir).join(format!("{stem}.{target}"))),

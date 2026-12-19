@@ -1,7 +1,7 @@
 <script setup lang="ts">
 import { computed } from 'vue'
 import { ChevronLeft, ChevronRight, Droplets } from 'lucide-vue-next'
-import { buildMonthGrid, parseDateOnly } from '@shared/calendar'
+import { buildMonthGrid, formatDateOnly, parseDateOnly } from '@shared/calendar'
 import type {
   CalendarEvent,
   Countdown,
@@ -59,14 +59,6 @@ const TAG_LABELS: Record<HolidayType, string> = {
 
 /** 今天标签样式：中性配色，与「休 / 班」保持同一胶囊规格 */
 const TODAY_TAG_STYLE = 'bg-primary/10 text-primary'
-
-/** 按本地时区格式化为 YYYY-MM-DD */
-function formatDateOnly(date: Date): string {
-  const year = String(date.getFullYear()).padStart(4, '0')
-  const month = String(date.getMonth() + 1).padStart(2, '0')
-  const day = String(date.getDate()).padStart(2, '0')
-  return `${year}-${month}-${day}`
-}
 
 /** 将 YYYY-MM-DD 偏移指定天数，返回同一格式 */
 function shiftDate(date: string, offset: number): string {

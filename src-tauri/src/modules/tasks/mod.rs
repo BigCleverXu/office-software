@@ -10,7 +10,7 @@ pub mod system;
 
 pub use model::*;
 
-use std::sync::atomic::{AtomicBool, Ordering};
+use std::sync::atomic::AtomicBool;
 
 use parking_lot::Mutex;
 use tauri::{AppHandle, Emitter, State};
@@ -18,13 +18,10 @@ use tauri::{AppHandle, Emitter, State};
 use crate::models::{local_clock_seconds, now_ms};
 use crate::state::AppState;
 
+use super::collect::{is_supported_platform, normalize_warnings, RefreshGuard};
 use system::SystemSampler;
 
 pub const TASK_WARNING_UNSUPPORTED: &str = "当前平台暂不支持任务管理";
-
-fn is_supported_platform(platform: &str) -> bool {
-    matches!(platform, "darwin" | "win32")
-}
 
 fn loading_snapshot(platform: &str) -> TaskSnapshot {
     let supported = is_supported_platform(platform);
@@ -77,27 +74,6 @@ fn status_of(state: &StatusState) -> &'static str {
     }
 }
 
-/// 去除空串、首尾空白与重复告警，保留首次出现顺序。
-fn normalize_warnings(warnings: Vec<String>) -> Vec<String> {
-    let mut seen = std::collections::HashSet::new();
-    warnings
-        .into_iter()
-        .map(|warning| warning.trim().to_string())
-        .filter(|warning| !warning.is_empty() && seen.insert(warning.clone()))
-        .collect()
-}
-
-/// 刷新并发保护：离开作用域（含 panic）时释放。
-struct RefreshGuard<'a> {
-    refreshing: &'a AtomicBool,
-}
-
-impl Drop for RefreshGuard<'_> {
-    fn drop(&mut self) {
-        self.refreshing.store(false, Ordering::Release);
-    }
-}
-
 pub struct TaskService {
     snapshot: Mutex<TaskSnapshot>,
     status: Mutex<StatusState>,
@@ -130,12 +106,7 @@ impl TaskService {
 
     /// 尝试取得刷新权；已有刷新进行中时返回 `None`。
     fn try_begin_refresh(&self) -> Option<RefreshGuard<'_>> {
-        self.refreshing
-            .compare_exchange(false, true, Ordering::AcqRel, Ordering::Acquire)
-            .is_ok()
-            .then(|| RefreshGuard {
-                refreshing: &self.refreshing,
-            })
+        RefreshGuard::acquire(&self.refreshing)
     }
 
     pub fn refresh(&self, scope: TaskRefreshScope) -> TaskSnapshot {
